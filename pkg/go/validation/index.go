@@ -8,8 +8,9 @@ import (
 // relations. It is built once per validation run and shared by every phase
 // that resolves references, so each phase does not rebuild its own map.
 //
-// When a type is declared more than once the map is built last-wins, matching
-// pkg/js's typeMap; the duplicate itself is reported by the duplicates phase.
+// When a type is declared more than once the map keeps the last declaration,
+// as pkg/js's typeMap does; the duplicate itself is reported by the duplicates
+// phase.
 type index struct {
 	model *openfgav1.AuthorizationModel
 	types map[string]*openfgav1.TypeDefinition

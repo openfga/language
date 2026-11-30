@@ -431,10 +431,10 @@ function createMultipleModuleInSingleFileError(props: BaseProps, file: string, m
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Finds symbol as the operand of a `from` clause. The `from` keyword stands on its own, after the start of the
-// line or a space, tab or form feed, so a `from` inside an identifier such as `from_parent` is not taken for it,
-// and the operand is the whole identifier after it.
+// line or a space, tab or form feed, so a `from` inside a name such as `from_parent` is not taken for it, and the
+// operand is the whole name after it.
 export const fromClauseOperandIndex = (rawLine: string, symbol: string): number | undefined => {
-  const match = new RegExp(`((?:^|[ \\t\\f])from[ \\t\\f]+)${escapeRegExp(symbol)}(?![A-Za-z0-9_-])`).exec(rawLine);
+  const match = new RegExp(`((?:^|[ \\t\\f])from[ \\t\\f]+)${escapeRegExp(symbol)}(?![A-Za-z0-9_./-])`).exec(rawLine);
   return match ? match.index + match[1].length : undefined;
 };
 

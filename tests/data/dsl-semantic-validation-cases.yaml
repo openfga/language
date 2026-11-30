@@ -2639,6 +2639,31 @@
       metadata:
         symbol: "parent"
         errorType: tupleuserset-not-direct
+- name: a relation name that starts with the from operand is not taken for it
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type folder
+      relations
+        define owner: [user]
+    type document
+      relations
+        define parent.org: [folder]
+        define parent/team: [folder]
+        define parent: [folder] or parent.org
+        define viewer: owner from parent.org or owner from parent/team or owner from parent
+  expected_errors:
+    - msg: "`parent` relation used inside from allows only direct relation."
+      line:
+        start: 11
+        end: 11
+      column:
+        start: 81
+        end: 87
+      metadata:
+        symbol: "parent"
+        errorType: tupleuserset-not-direct
 # The case below uses literal tab separators in owner\tfrom\tparent. Keep the
 # tabs when editing.
 - name: a from clause separated by tabs is located with its operands

@@ -77,6 +77,9 @@ func TestWordIndex(t *testing.T) {
 		want    int
 	}{
 		{"word boundary skips substring", "    define type_a: [t]", "t", 20},
+		{"skips part of a hyphenated name", "    define reader: can-view or view", "view", 31},
+		{"skips part of a dotted name", "    define reader: view.all or view", "view", 31},
+		{"skips part of a name with a slash", "    define reader: can/view or view", "view", 31},
 		{"first boundary match wins", "a or a", "a", 0},
 		{"falls back to a substring with no boundary match", "type usergroup", "user", 5},
 		{"plain match", "    define viewer: [user]", "viewer", 11},
@@ -162,6 +165,12 @@ func TestFindingAtFromClause(t *testing.T) {
 			want:    &Range{Start: 58, End: 61},
 		},
 		{
+			name:    "skips a from clause whose operand goes on after a dot or slash",
+			rawLine: "    define viewer: owner from parent.org or owner from parent/team or owner from parent",
+			symbol:  "parent",
+			want:    &Range{Start: 81, End: 87},
+		},
+		{
 			name:    "follows tabs around from",
 			rawLine: "    define viewer: owner\tfrom\tparent",
 			symbol:  "parent",
@@ -202,6 +211,7 @@ func TestSymbolColumn(t *testing.T) {
 		{"words separated by several spaces span them", "    define viewer: owner  from   parent", "owner from parent", 19, 20},
 		{"a type restriction with a condition", "    define viewer: [user:*  with cond]", "user:* with cond", 20, 17},
 		{"the first word must start a word", "    define viewer: co_owner from parent or owner from parent", "owner from parent", 43, 17},
+		{"a hyphen does not start a word", "    define viewer: co-owner from parent or owner from parent", "owner from parent", 43, 17},
 		{"the last word must end a word", "    define viewer: owner from parents or owner from parent", "owner from parent", 41, 17},
 		{"words not found fall back to wordIndex", "    define viewer: owner or parent", "owner from parent", 0, 17},
 	}

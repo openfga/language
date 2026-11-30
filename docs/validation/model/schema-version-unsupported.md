@@ -91,12 +91,12 @@ type group
 type folder
   relations
     define parent: [folder]
-    define viewer: [user] or viewer from parent
+    define viewer: [user, group#member] or viewer from parent
 
 type document
   relations
     define parent: [folder]
-    define viewer: [user]
+    define viewer: [user, group#member]
     define can_read: viewer or viewer from parent
 ```
 

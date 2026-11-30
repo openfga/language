@@ -16,9 +16,10 @@ import (
 	"github.com/openfga/language/pkg/go/transformer"
 )
 
-// moduleFixtureError is what a model validated from JSON can match of an error
-// expected by a tests/data/transformer-module fixture. Its position is within
-// a module file, which ValidateJSON has no text for.
+// moduleFixtureError holds the parts of an expected error in a
+// tests/data/transformer-module fixture that ValidateJSON also reports: the
+// message, file and code. The line and column are left out, as ValidateJSON
+// has no text to find them in.
 type moduleFixtureError struct {
 	Message  string `json:"msg"`
 	File     string `json:"file"`

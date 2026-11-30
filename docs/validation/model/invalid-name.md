@@ -18,7 +18,7 @@ A type, relation or condition name does not match its naming rule.
 
 Uppercase letters, digits, hyphens and underscores are allowed. `self` and `this` are reported as [`reserved-type-keywords`](./reserved-type-keywords.md) or [`reserved-relation-keywords`](./reserved-relation-keywords.md) instead.
 
-The DSL grammar is stricter. A DSL type or relation name uses only ASCII letters, digits, `_`, `-`, `.` and `/`, starts with a letter or `_`, and has each `.` or `/` between two letters, digits or `_` (as in `org.team`). Other names are syntax errors, so in the DSL this error is reported only for length: a type name over 254 characters, or a relation or condition name over 50. In JSON, it is also reported for disallowed characters.
+The DSL grammar is stricter. A DSL type or relation name uses only ASCII letters, digits, `_`, `-`, `.` and `/`, starts with a letter or `_`, and has each `.` or `/` between two letters, digits or `_` (as in `org.team`). Other names are syntax errors, so in the DSL this error is reported only for length: a type name over 254 characters or a relation name over 50, and in Go a condition name over 50. In JSON, it is also reported for disallowed characters.
 
 ## Example
 

@@ -12,7 +12,7 @@ A type is named `self` or `this`, which are reserved.
 
 `self` and `this` are the only reserved names. In JSON, `this` marks a direct assignment (`{ "this": {} }`), and the schema 1.0 DSL used `self` for the same purpose.
 
-Other keywords are not reported with this code. `model`, `schema`, `type`, `relation`, `module` and `extend` are valid type names, and names such as `define`, `relations`, `condition`, `and`, `or`, `from` and `with` are syntax errors.
+Other keywords are not reported with this code. `model`, `schema`, `type`, `relation`, `module` and `extend` are valid type names, and names such as `define`, `relations`, `condition`, `and`, `or`, `from` and `with` are syntax errors in the DSL.
 
 ## Example
 

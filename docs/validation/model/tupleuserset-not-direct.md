@@ -100,6 +100,8 @@ type folder
     define reader: member from owner or admin  # 'or admin' moved out of 'owner'
 ```
 
+This changes who has access: `owner` no longer includes `admin`, and every `admin` is a `reader`.
+
 ## Related Errors
 
 - [`invalid-relation-type`](./invalid-relation-type.md) - The tupleset relation after `from` is not defined

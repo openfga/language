@@ -81,12 +81,11 @@ class ValidationErrorsBuilder {
 
     /**
      * Finds symbol as the operand of a {@code from} clause. The {@code from} keyword stands on its own, after the
-     * start of the line or a space, tab or form feed, so a {@code from} inside an identifier such as
-     * {@code from_parent} is not taken for it, and the operand is the whole identifier after it. Returns -1 when no
-     * clause has it.
+     * start of the line or a space, tab or form feed, so a {@code from} inside a name such as {@code from_parent} is
+     * not taken for it, and the operand is the whole name after it. Returns -1 when no clause has it.
      */
     private static int fromClauseOperandIndex(String rawLine, String symbol) {
-        var matcher = Pattern.compile("(?:^|[ \\t\\f])from[ \\t\\f]+(" + Pattern.quote(symbol) + ")(?![A-Za-z0-9_-])")
+        var matcher = Pattern.compile("(?:^|[ \\t\\f])from[ \\t\\f]+(" + Pattern.quote(symbol) + ")(?![A-Za-z0-9_./-])")
                 .matcher(rawLine);
         return matcher.find() ? matcher.start(1) : -1;
     }

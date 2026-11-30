@@ -148,8 +148,8 @@ func symbolColumn(rawLine, symbol string) (start, width int) {
 // wordsSpan finds words on rawLine in order, each separated from the next by
 // at least one space, tab or form feed, and returns where the first starts and
 // the last ends, or false when they are not on the line. As in wordIndex, the
-// match has to start and end on a word boundary where the first word starts,
-// or the last word ends, with a word character.
+// match is not part of a longer name: a name character at its start is not
+// preceded by one, and one at its end is not followed by one.
 func wordsSpan(rawLine string, words []string) (int, int, bool) {
 	for off := 0; ; {
 		idx := strings.Index(rawLine[off:], words[0])
@@ -171,7 +171,7 @@ func wordsSpan(rawLine string, words []string) (int, int, bool) {
 func wordsEnd(rawLine string, start int, words []string) (int, bool) {
 	first, last := words[0], words[len(words)-1]
 
-	if isWordChar(first[0]) && start > 0 && isWordChar(rawLine[start-1]) {
+	if utils.IsNameByte(first[0]) && start > 0 && utils.IsNameByte(rawLine[start-1]) {
 		return 0, false
 	}
 
@@ -190,7 +190,7 @@ func wordsEnd(rawLine string, start int, words []string) (int, bool) {
 		end = gap + len(word)
 	}
 
-	if isWordChar(last[len(last)-1]) && end < len(rawLine) && isWordChar(rawLine[end]) {
+	if utils.IsNameByte(last[len(last)-1]) && end < len(rawLine) && utils.IsNameByte(rawLine[end]) {
 		return 0, false
 	}
 
@@ -200,8 +200,8 @@ func wordsEnd(rawLine string, start int, words []string) (int, bool) {
 // fromClauseIndex returns where symbol sits as the operand of a `from` clause
 // on rawLine, or -1 when no clause has it. The `from` keyword stands on its
 // own, after the start of the line or a space, tab or form feed, so a `from`
-// inside an identifier such as `from_parent` is not taken for it, and the
-// operand is the whole identifier after it.
+// inside a name such as `from_parent` is not taken for it, and the operand is
+// the whole name after it.
 func fromClauseIndex(rawLine, symbol string) int {
 	const keyword = "from"
 
@@ -227,7 +227,7 @@ func fromClauseIndex(rawLine, symbol string) int {
 			continue
 		}
 
-		if after := operand + len(symbol); after < len(rawLine) && isIdentifierChar(rawLine[after]) {
+		if after := operand + len(symbol); after < len(rawLine) && utils.IsNameByte(rawLine[after]) {
 			continue
 		}
 
@@ -235,20 +235,22 @@ func fromClauseIndex(rawLine, symbol string) int {
 	}
 }
 
-// wordIndex returns the index of symbol in rawLine, preferring a match on word
-// boundaries, as pkg/js's `\bsymbol\b` lookup does, so `t` is found on its own
-// rather than inside `type`. With no such match it falls back to the first
+// wordIndex returns the index of symbol in rawLine, preferring a match that is
+// not part of a longer name, so `view` is found on its own rather than inside
+// `viewer` or `can-view`. With no such match it falls back to the first
 // occurrence anywhere, where pkg/js answers 0, and it returns 0 when symbol is
 // absent, as pkg/js does. The boundary test is done in place to avoid compiling
 // a regexp per finding.
+//
+// The lookup in pkg/js and pkg/java is `\bsymbol\b`, which ends a name at a
+// `-`, `.` or `/` and so also finds `view` inside `can-view`.
 func wordIndex(rawLine, symbol string) int {
 	if symbol == "" {
 		return 0
 	}
-	// Only attempt a word-boundary match when the symbol begins and ends with a
-	// word character; symbols containing non-word characters (e.g. `user:*`)
-	// can't match `\bsymbol\b` and fall through to the substring search.
-	if isWordChar(symbol[0]) && isWordChar(symbol[len(symbol)-1]) {
+	// A symbol that does not begin and end with a name character, such as
+	// `user:*`, is looked up as a plain substring.
+	if utils.IsNameByte(symbol[0]) && utils.IsNameByte(symbol[len(symbol)-1]) {
 		for off := 0; ; {
 			idx := strings.Index(rawLine[off:], symbol)
 			if idx < 0 {
@@ -256,9 +258,9 @@ func wordIndex(rawLine, symbol string) int {
 			}
 
 			pos := off + idx
-			beforeOK := pos == 0 || !isWordChar(rawLine[pos-1])
+			beforeOK := pos == 0 || !utils.IsNameByte(rawLine[pos-1])
 			afterPos := pos + len(symbol)
-			afterOK := afterPos == len(rawLine) || !isWordChar(rawLine[afterPos])
+			afterOK := afterPos == len(rawLine) || !utils.IsNameByte(rawLine[afterPos])
 
 			if beforeOK && afterOK {
 				return pos
@@ -273,20 +275,6 @@ func wordIndex(rawLine, symbol string) int {
 	}
 
 	return 0
-}
-
-// isWordChar reports whether b is a regexp `\w` character ([0-9A-Za-z_]).
-func isWordChar(b byte) bool {
-	return b == '_' ||
-		(b >= '0' && b <= '9') ||
-		(b >= 'a' && b <= 'z') ||
-		(b >= 'A' && b <= 'Z')
-}
-
-// isIdentifierChar reports whether b can continue a DSL identifier: a word
-// character or a `-`.
-func isIdentifierChar(b byte) bool {
-	return isWordChar(b) || b == '-'
 }
 
 // isInlineSpace reports whether b separates tokens within a DSL line: a space,

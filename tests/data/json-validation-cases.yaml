@@ -362,7 +362,7 @@
           "metadata": {
             "relations": {
               "viewer": { "directly_related_user_types": [{ "type": "user" }] },
-              "ghost": {
+              "editor": {
                 "directly_related_user_types": [
                   { "type": "user" },
                   { "type": "user" },
@@ -374,5 +374,32 @@
           }
         }
       ]
+    }
+  expected_errors: []
+
+- name: a condition used only in the metadata of a relation the type does not define counts as used
+  json: |
+    {
+      "schema_version": "1.1",
+      "type_definitions": [
+        { "type": "user" },
+        {
+          "type": "doc",
+          "relations": { "viewer": { "this": {} } },
+          "metadata": {
+            "relations": {
+              "viewer": { "directly_related_user_types": [{ "type": "user" }] },
+              "editor": { "directly_related_user_types": [{ "type": "user", "condition": "weekday" }] }
+            }
+          }
+        }
+      ],
+      "conditions": {
+        "weekday": {
+          "name": "weekday",
+          "expression": "day < 6",
+          "parameters": { "day": { "type_name": "TYPE_NAME_INT" } }
+        }
+      }
     }
   expected_errors: []

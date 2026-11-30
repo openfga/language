@@ -179,7 +179,7 @@ func wordsEnd(rawLine string, start int, words []string) (int, bool) {
 
 	for _, word := range words[1:] {
 		gap := end
-		for gap < len(rawLine) && isInlineSpace(rawLine[gap]) {
+		for gap < len(rawLine) && utils.IsInlineWhitespace(rawLine[gap]) {
 			gap++
 		}
 
@@ -214,12 +214,12 @@ func fromClauseIndex(rawLine, symbol string) int {
 		pos := off + idx
 		off = pos + 1
 
-		if pos > 0 && !isInlineSpace(rawLine[pos-1]) {
+		if pos > 0 && !utils.IsInlineWhitespace(rawLine[pos-1]) {
 			continue
 		}
 
 		operand := pos + len(keyword)
-		for operand < len(rawLine) && isInlineSpace(rawLine[operand]) {
+		for operand < len(rawLine) && utils.IsInlineWhitespace(rawLine[operand]) {
 			operand++
 		}
 
@@ -238,12 +238,9 @@ func fromClauseIndex(rawLine, symbol string) int {
 // wordIndex returns the index of symbol in rawLine, preferring a match that is
 // not part of a longer name, so `view` is found on its own rather than inside
 // `viewer` or `can-view`. With no such match it falls back to the first
-// occurrence anywhere, where pkg/js answers 0, and it returns 0 when symbol is
-// absent, as pkg/js does. The boundary test is done in place to avoid compiling
-// a regexp per finding.
-//
-// The lookup in pkg/js and pkg/java is `\bsymbol\b`, which ends a name at a
-// `-`, `.` or `/` and so also finds `view` inside `can-view`.
+// occurrence anywhere, and it returns 0 when symbol is absent. The lookups in
+// pkg/js and pkg/java work the same way. The boundary test is done in place to
+// avoid compiling a regexp per finding.
 func wordIndex(rawLine, symbol string) int {
 	if symbol == "" {
 		return 0
@@ -275,10 +272,4 @@ func wordIndex(rawLine, symbol string) int {
 	}
 
 	return 0
-}
-
-// isInlineSpace reports whether b separates tokens within a DSL line: a space,
-// tab or form feed, as the lexer's WHITESPACE allows.
-func isInlineSpace(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\f'
 }

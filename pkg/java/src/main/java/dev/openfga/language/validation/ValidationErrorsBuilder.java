@@ -6,13 +6,9 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 class ValidationErrorsBuilder {
-
-    private static final Pattern WORD_CHAR = Pattern.compile("\\w");
 
     private final String[] lines;
     private final List<ModelValidationSingleError> errors = new ArrayList<>();
@@ -35,15 +31,12 @@ class ValidationErrorsBuilder {
             var wordIdx = 0;
             var width = symbol.length();
 
-            var words = matchWords(rawLine, symbol);
+            var words = wordsSpan(rawLine, symbol);
             if (words != null) {
-                wordIdx = words.start();
-                width = words.end() - words.start();
+                wordIdx = words[0];
+                width = words[1] - words[0];
             } else {
-                var matcher = Pattern.compile("\\b" + symbol + "\\b").matcher(rawLine);
-                if (matcher.find()) {
-                    wordIdx = matcher.start();
-                }
+                wordIdx = wordIndex(rawLine, symbol);
             }
 
             if (wordResolver != null) {
@@ -59,24 +52,124 @@ class ValidationErrorsBuilder {
     }
 
     /**
+     * Whether the character at {@code index} of {@code line} can be part of a name: IDENTIFIER allows letters, digits,
+     * {@code _} and {@code -}, and EXTENDED_IDENTIFIER adds {@code .} and {@code /} (OpenFGALexer.g4). Go's
+     * {@code utils.IsNameByte} uses the same set. An index outside the line is not a name character.
+     */
+    private static boolean isNameChar(String line, int index) {
+        if (index < 0 || index >= line.length()) {
+            return false;
+        }
+
+        var c = line.charAt(index);
+        return (c >= 'a' && c <= 'z')
+                || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9')
+                || c == '_'
+                || c == '-'
+                || c == '.'
+                || c == '/';
+    }
+
+    /**
+     * Whether the character at {@code index} of {@code line} separates tokens within a DSL line: a space, tab or form
+     * feed, as the lexer's WHITESPACE allows.
+     */
+    private static boolean isInlineSpace(String line, int index) {
+        if (index < 0 || index >= line.length()) {
+            return false;
+        }
+
+        var c = line.charAt(index);
+        return c == ' ' || c == '\t' || c == '\f';
+    }
+
+    /**
+     * Returns where symbol starts on rawLine, preferring a match that is not part of a longer name, so {@code view} is
+     * found on its own rather than inside {@code viewer} or {@code can-view}. With no such match it falls back to the
+     * first occurrence anywhere, and to 0 when symbol is absent. A symbol that does not begin and end with a name
+     * character, such as {@code user:*}, is looked up as a plain substring. Go's {@code wordIndex} does the same.
+     */
+    private static int wordIndex(String rawLine, String symbol) {
+        if (symbol.isEmpty()) {
+            return 0;
+        }
+
+        if (isNameChar(symbol, 0) && isNameChar(symbol, symbol.length() - 1)) {
+            for (var pos = rawLine.indexOf(symbol); pos >= 0; pos = rawLine.indexOf(symbol, pos + 1)) {
+                if (!isNameChar(rawLine, pos - 1) && !isNameChar(rawLine, pos + symbol.length())) {
+                    return pos;
+                }
+            }
+        }
+
+        return Math.max(rawLine.indexOf(symbol), 0);
+    }
+
+    /**
      * Finds a symbol of several words, such as {@code owner from parent}. It is written with single spaces, but its
      * words may be separated by any run of spaces, tabs or form feeds in the source, so they are matched across such
-     * runs and the match spans them as written. Returns null for a single word or no match.
+     * runs and the match spans them as written. As in {@link #wordIndex}, the match is not part of a longer name.
+     * Returns the start and end of the match, or null for a single word or no match. Go's {@code wordsSpan} does the
+     * same.
      */
-    private static MatchResult matchWords(String rawLine, String symbol) {
-        var words = Arrays.stream(symbol.split(" "))
-                .filter(word -> !word.isEmpty())
-                .map(Pattern::quote)
-                .collect(Collectors.toList());
-        if (words.size() < 2) {
+    private static int[] wordsSpan(String rawLine, String symbol) {
+        var words =
+                Arrays.stream(symbol.split(" ")).filter(word -> !word.isEmpty()).toArray(String[]::new);
+        if (words.length < 2) {
             return null;
         }
 
-        var start = WORD_CHAR.matcher(symbol.substring(0, 1)).matches() ? "\\b" : "";
-        var end = WORD_CHAR.matcher(symbol.substring(symbol.length() - 1)).matches() ? "\\b" : "";
-        var matcher =
-                Pattern.compile(start + String.join("[ \\t\\f]+", words) + end).matcher(rawLine);
-        return matcher.find() ? matcher.toMatchResult() : null;
+        for (var start = rawLine.indexOf(words[0]); start >= 0; start = rawLine.indexOf(words[0], start + 1)) {
+            var end = wordsEnd(rawLine, start, words);
+            if (end >= 0) {
+                return new int[] {start, end};
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Returns where words end on rawLine when they start at start, each separated from the next by at least one space,
+     * tab or form feed, or -1 when they do not match there.
+     */
+    private static int wordsEnd(String rawLine, int start, String[] words) {
+        var first = words[0];
+        var last = words[words.length - 1];
+        if (isNameChar(first, 0) && isNameChar(rawLine, start - 1)) {
+            return -1;
+        }
+
+        var end = start + first.length();
+        for (var i = 1; i < words.length; i++) {
+            var gap = end;
+            while (isInlineSpace(rawLine, gap)) {
+                gap++;
+            }
+
+            if (gap == end || !rawLine.startsWith(words[i], gap)) {
+                return -1;
+            }
+
+            end = gap + words[i].length();
+        }
+
+        if (isNameChar(last, last.length() - 1) && isNameChar(rawLine, end)) {
+            return -1;
+        }
+
+        return end;
+    }
+
+    /**
+     * Finds a type restriction's symbol after the relation's {@code :}, so it marks the restriction rather than a
+     * relation key sharing its name. Returns -1 for a line with no {@code :}. Go's {@code atRestriction} does the
+     * same.
+     */
+    private static int restrictionIndex(String rawLine, String symbol) {
+        var colon = rawLine.indexOf(':');
+        return colon < 0 ? -1 : colon + 1 + wordIndex(rawLine.substring(colon + 1), symbol);
     }
 
     /**
@@ -165,10 +258,10 @@ class ValidationErrorsBuilder {
 
     public void raiseInvalidType(int lineIndex, String symbol, String typeName) {
         var message = "`" + typeName + "` is not a valid type.";
-        var errorProperties = buildErrorProperties(message, lineIndex, symbol, (wordIdx, rawLine, type) -> {
-            // Split line at definition as InvalidType should mark the value, not the key
-            var splitLine = rawLine.split(":");
-            return splitLine[0].length() + splitLine[1].indexOf(typeName) + 1;
+        var errorProperties = buildErrorProperties(message, lineIndex, symbol, (wordIdx, rawLine, value) -> {
+            // InvalidType should mark the value, not the key
+            var restriction = restrictionIndex(rawLine, value);
+            return restriction >= 0 ? restriction : wordIdx;
         });
         var metadata = new ValidationMetadata(symbol, ValidationError.InvalidType);
         errors.add(new ModelValidationSingleError(errorProperties, metadata));

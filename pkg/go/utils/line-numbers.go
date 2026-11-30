@@ -45,9 +45,9 @@ func declarationIndex(lines []string, prefix string) int {
 	})
 }
 
-// isInlineWhitespace reports whether b is a byte the lexer's WHITESPACE rule
+// IsInlineWhitespace reports whether b is a byte the lexer's WHITESPACE rule
 // accepts between tokens on a line: space, tab or form feed (OpenFGALexer.g4).
-func isInlineWhitespace(b byte) bool {
+func IsInlineWhitespace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\f'
 }
 
@@ -74,7 +74,7 @@ func foldInlineWhitespace(line string) string {
 	inRun := false
 
 	for i := range len(line) {
-		if isInlineWhitespace(line[i]) {
+		if IsInlineWhitespace(line[i]) {
 			inRun = true
 
 			continue

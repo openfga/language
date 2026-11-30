@@ -11,7 +11,12 @@ import {
   ValidationError,
 } from "../../errors";
 import { getTypeLineNumber, getConditionLineNumber, getRelationLineNumber } from "../../util/line-numbers";
-import { constructTransformationError, fromClauseOperandIndex, symbolColumn } from "../../util/exceptions";
+import {
+  constructTransformationError,
+  fromClauseOperandIndex,
+  restrictionIndex,
+  symbolColumn,
+} from "../../util/exceptions";
 
 export interface ModuleFile {
   name: string;
@@ -307,9 +312,8 @@ function resolveColumn(e: ModelValidationSingleError, line: string): { start: nu
   let wordIdx: number;
   switch (e.metadata?.errorType) {
     case ValidationError.InvalidType:
-      // Split line at definition as InvalidType should mark the value, not the key
-      const splitLine = line.split(":");
-      wordIdx = splitLine[0].length + splitLine[1].search(new RegExp("\\b" + symbol + "\\b")) + 1;
+      // InvalidType should mark the value, not the key
+      wordIdx = restrictionIndex(line, symbol) ?? symbolColumn(line, symbol).start;
       break;
     case ValidationError.TuplesetNotDirect:
       wordIdx = fromClauseOperandIndex(line, symbol) ?? symbolColumn(line, symbol).start;

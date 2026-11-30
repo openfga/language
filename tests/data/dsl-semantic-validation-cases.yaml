@@ -2706,3 +2706,96 @@
       metadata:
         symbol: "owner from parent"
         errorType: invalid-relation-type
+- name: a name joined by a hyphen does not hold the symbol
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define view: [user]
+        define can-view: [user]
+        define reader: can-view or view or view
+  expected_errors:
+    - msg: "the partial relation definition `view` is a duplicate in the relation `reader`."
+      line:
+        start: 7
+        end: 7
+      column:
+        start: 31
+        end: 35
+      metadata:
+        symbol: "view"
+        errorType: duplicated-error
+- name: a name joined by a dot or a slash does not hold the symbol
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define view: [user]
+        define view.all: [user]
+        define view/team: [user]
+        define reader: view.all or view/team or view or view
+  expected_errors:
+    - msg: "the partial relation definition `view` is a duplicate in the relation `reader`."
+      line:
+        start: 8
+        end: 8
+      column:
+        start: 44
+        end: 48
+      metadata:
+        symbol: "view"
+        errorType: duplicated-error
+- name: a from clause is not found inside a longer name
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define co-owner: [user]
+        define owner: [user]
+        define viewer: co-owner from parent or owner from parent
+  expected_errors:
+    - msg: "`parent` is not a valid relation for `doc`."
+      line:
+        start: 7
+        end: 7
+      column:
+        start: 19
+        end: 39
+      metadata:
+        symbol: "co-owner from parent"
+        errorType: invalid-relation-type
+    - msg: "`parent` is not a valid relation for `doc`."
+      line:
+        start: 7
+        end: 7
+      column:
+        start: 43
+        end: 60
+      metadata:
+        symbol: "owner from parent"
+        errorType: invalid-relation-type
+- name: a type restriction after a wildcard is found after the colon
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define viewer: [user:*, ghost]
+  expected_errors:
+    - msg: "`ghost` is not a valid type."
+      line:
+        start: 5
+        end: 5
+      column:
+        start: 28
+        end: 33
+      metadata:
+        symbol: "ghost"
+        errorType: invalid-type

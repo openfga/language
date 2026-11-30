@@ -101,7 +101,7 @@ func TestValidateEntryPoints(t *testing.T) {
 	})
 }
 
-func TestHasEntryPointOrLoop(t *testing.T) {
+func TestResolveEntryPoints(t *testing.T) {
 	t.Run("Direct this assignment", func(t *testing.T) {
 		model := &openfgav1.AuthorizationModel{
 			TypeDefinitions: []*openfgav1.TypeDefinition{
@@ -169,7 +169,7 @@ func TestHasEntryPointOrLoop(t *testing.T) {
 	})
 }
 
-func TestHasEntryPointOrLoop_TupleToUserset(t *testing.T) {
+func TestResolveEntryPoints_TupleToUserset(t *testing.T) {
 	// ttuModel builds: document has `parent` (a tupleset assignable to folder) and
 	// `viewer: viewer from parent`. folderViewer controls whether the resolved
 	// folder#viewer relation exists / has an entry point.

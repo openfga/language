@@ -1,12 +1,29 @@
 package validation
 
 import (
+	"fmt"
 	"maps"
 	"math/rand/v2"
 	"testing"
 
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
 )
+
+// String names an entry-point result in test failures.
+func (e entryPoint) String() string {
+	switch e {
+	case entryUnchecked:
+		return "unchecked"
+	case entryFound:
+		return "found"
+	case entryMissing:
+		return "missing"
+	case entryLoop:
+		return "loop"
+	}
+
+	return fmt.Sprintf("entryPoint(%d)", uint8(e))
+}
 
 // pathWalk is the previous entry-point check. Keep it independent of the resolver.
 func pathWalk(idx *index, typeName, relationName string, rewrite *openfgav1.Userset,

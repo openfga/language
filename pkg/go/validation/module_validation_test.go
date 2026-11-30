@@ -135,6 +135,8 @@ type document
 		{name: "missing tupleset relation", relation: "define viewer: owner from nope", kind: InvalidRelationType},
 		{name: "reserved relation name", relation: "define this: [user]", kind: ReservedRelationKeywords},
 		{name: "duplicate type restriction", relation: "define viewer: [user, user]", kind: DuplicatedError},
+		{name: "duplicate union operand", relation: "define viewer: owner or owner", kind: DuplicatedError},
+		{name: "operand subtracted from itself", relation: "define viewer: owner but not owner", kind: DuplicatedError},
 		{name: "undefined condition", relation: "define viewer: [user with nope]", kind: ConditionNotDefined},
 	}
 

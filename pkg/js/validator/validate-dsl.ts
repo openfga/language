@@ -400,7 +400,7 @@ function checkForDuplicatesTypeNamesInRelation(
   });
 }
 
-// ensure all the referenced relations are defined
+// ensure no operand is repeated in a union or intersection, or subtracted from itself in a difference
 function checkForDuplicatesInRelation(
   collector: ExceptionCollector,
   typeDef: TypeDefinition,
@@ -408,8 +408,10 @@ function checkForDuplicatesInRelation(
   lines?: string[],
 ) {
   const relationDef = typeDef.relations![relationName];
-  const file = typeDef.metadata?.source_info?.file;
-  const module = typeDef.metadata?.module;
+  // A relation added with `extend type` has the file and module of the extension.
+  const relationMetadata = typeDef.metadata?.relations?.[relationName];
+  const file = relationMetadata?.source_info?.file || typeDef.metadata?.source_info?.file;
+  const module = relationMetadata?.module || typeDef.metadata?.module;
 
   // Union
   const relationUnionNameSet = new Set();

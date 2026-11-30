@@ -17,7 +17,9 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	openfgav1 "github.com/openfga/api/proto/openfga/v1"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
 	"gopkg.in/yaml.v3"
 
 	"github.com/openfga/language/pkg/go/transformer"
@@ -83,10 +85,11 @@ func TestEquivalentChecksCases(t *testing.T) {
 	committed, err := os.ReadFile(jsonPath)
 	require.NoError(t, err)
 
+	// Compared as text, so a change in key order or number format is caught too.
 	require.Equal(
 		t,
-		decodeKeepingNumbers(t, generated),
-		decodeKeepingNumbers(t, committed),
+		string(generated),
+		string(committed),
 		"equivalent-checks-cases.json is out of date: run `make -C pkg/go generate-equivalent-checks-json`",
 	)
 }
@@ -137,6 +140,12 @@ func TestEquivalentChecksCasesRejectsInvalidSource(t *testing.T) {
 			`some YAML parsers read "1e5" as a string`,
 		},
 		{"an unquoted base 60 number", strings.Replace(validCase, "checks: []", "checks: [1:20]", 1), `quote "1:20"`},
+		{"an unquoted -0", strings.Replace(validCase, "checks: []", "checks: [-0]", 1), "write -0 as -0.0"},
+		{
+			"a misspelled model field",
+			strings.Replace(validCase, "'{}'", `'{"type_definition": []}'`, 1),
+			`unknown field "type_definition"`,
+		},
 	}
 
 	for _, test := range tests {
@@ -148,16 +157,6 @@ func TestEquivalentChecksCasesRejectsInvalidSource(t *testing.T) {
 			require.ErrorContains(t, err, test.message)
 		})
 	}
-}
-
-// decodeKeepingNumbers compares numbers by their text, so 1 and 1.0 or 0 and -0.0 stay different.
-func decodeKeepingNumbers(t *testing.T, data []byte) any {
-	t.Helper()
-
-	value, err := decodeOneJSONValue(data)
-	require.NoError(t, err)
-
-	return value
 }
 
 // decodeOneJSONValue keeps numbers as written and fails if anything follows the first value.
@@ -363,6 +362,11 @@ func modelAsJSON(kind string, value any) (any, error) {
 		return nil, err
 	}
 
+	// Parse strictly: LoadJSONStringToProto drops unknown fields, so a typo like type_definition would go unnoticed.
+	if err := protojson.Unmarshal([]byte(text), &openfgav1.AuthorizationModel{}); err != nil {
+		return nil, fmt.Errorf("%s: %w", kind, err)
+	}
+
 	return sortedKeys(model), nil
 }
 
@@ -443,6 +447,14 @@ func fromYAML(node *yaml.Node) (any, error) {
 					errInvalidEquivalentChecksCases,
 					node.Line,
 					node.Value,
+				)
+			}
+
+			if node.Value == "-0" {
+				return nil, fmt.Errorf(
+					"%w: line %d: write -0 as -0.0, since Python reads -0 as 0 and JS as -0",
+					errInvalidEquivalentChecksCases,
+					node.Line,
 				)
 			}
 

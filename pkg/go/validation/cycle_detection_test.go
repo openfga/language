@@ -5,12 +5,10 @@ import (
 
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
 	"github.com/stretchr/testify/assert"
-)
+	"github.com/stretchr/testify/require"
 
-// entryOf answers the entry-point question for a single relation.
-func entryOf(idx *index, typeName, relationName string) entryPointResult {
-	return resolveEntryPoints(idx).of(typeName, relationName)
-}
+	"github.com/openfga/language/pkg/go/transformer"
+)
 
 func TestValidateEntryPoints(t *testing.T) {
 	t.Run("Mutual computed-userset loop has no entry point", func(t *testing.T) {
@@ -122,7 +120,7 @@ func TestHasEntryPointOrLoop(t *testing.T) {
 			},
 		}
 
-		assert.True(t, entryOf(newIndex(model), "document", "viewer").hasEntry)
+		assert.Equal(t, entryFound, resolveEntryPoints(newIndex(model)).of("document", "viewer"))
 	})
 
 	t.Run("Union with this has entry point", func(t *testing.T) {
@@ -152,7 +150,7 @@ func TestHasEntryPointOrLoop(t *testing.T) {
 			},
 		}
 
-		assert.True(t, entryOf(newIndex(model), "document", "viewer").hasEntry)
+		assert.Equal(t, entryFound, resolveEntryPoints(newIndex(model)).of("document", "viewer"))
 	})
 
 	t.Run("Self-referential computed userset is a loop", func(t *testing.T) {
@@ -167,9 +165,7 @@ func TestHasEntryPointOrLoop(t *testing.T) {
 			},
 		}
 
-		result := entryOf(newIndex(model), "document", "viewer")
-		assert.False(t, result.hasEntry)
-		assert.True(t, result.loop)
+		assert.Equal(t, entryLoop, resolveEntryPoints(newIndex(model)).of("document", "viewer"))
 	})
 }
 
@@ -221,32 +217,46 @@ func TestHasEntryPointOrLoop_TupleToUserset(t *testing.T) {
 		// folder#viewer is directly assignable to user, so document#viewer reaches it.
 		idx := newIndex(ttuModel(&openfgav1.Userset{Userset: &openfgav1.Userset_This{This: &openfgav1.DirectUserset{}}}))
 
-		result := entryOf(idx, "document", "viewer")
-		assert.True(t, result.hasEntry)
-		assert.False(t, result.loop)
-		// folder#viewer is itself directly assignable to user, so it also has an entry point.
-		assert.True(t, entryOf(idx, "folder", "viewer").hasEntry)
-		// document#parent is directly assignable to folder, so it also has an entry point.
-		assert.True(t, entryOf(idx, "document", "parent").hasEntry)
+		entries := resolveEntryPoints(idx)
+		assert.Equal(t, entryFound, entries.of("document", "viewer"))
+		assert.Equal(t, entryFound, entries.of("folder", "viewer"))
+		assert.Equal(t, entryFound, entries.of("document", "parent"))
 	})
 
 	t.Run("TTU whose computed relation is missing on the assignable type has no entry point", func(t *testing.T) {
-		// folder has no `viewer` relation at all, so the computed lookup is nil and
-		// the TTU branch skips it (the assignable == nil continue).
-		result := entryOf(newIndex(ttuModel(nil)), "document", "viewer")
-		assert.False(t, result.hasEntry)
-		assert.False(t, result.loop)
+		assert.Equal(t, entryMissing, resolveEntryPoints(newIndex(ttuModel(nil))).of("document", "viewer"))
 	})
 
 	t.Run("TTU through a self-looping computed relation has no entry point", func(t *testing.T) {
-		// folder#viewer computes itself, so it never bottoms out at a concrete type.
-		// The TTU branch swallows the looping sub-result and reports no entry point.
+		// The loop belongs to folder#viewer, not to the tupleset that refers to it.
 		idx := newIndex(ttuModel(&openfgav1.Userset{
 			Userset: &openfgav1.Userset_ComputedUserset{
 				ComputedUserset: &openfgav1.ObjectRelation{Relation: "viewer"},
 			},
 		}))
 
-		assert.False(t, entryOf(idx, "document", "viewer").hasEntry)
+		assert.Equal(t, entryMissing, resolveEntryPoints(idx).of("document", "viewer"))
 	})
+}
+
+func TestEntryPointFirstFailedOperand(t *testing.T) {
+	model, err := transformer.TransformDSLToProto(`model
+  schema 1.1
+type doc
+  relations
+    define blocked: [doc#blocked]
+    define cyclic: cyclic
+    define a: blocked and cyclic
+    define b: cyclic and blocked
+    define c: blocked but not cyclic
+    define d: cyclic but not blocked
+    define e: blocked or cyclic`)
+	require.NoError(t, err)
+
+	entries := resolveEntryPoints(newIndex(model))
+	assert.Equal(t, entryMissing, entries.of("doc", "a"))
+	assert.Equal(t, entryLoop, entries.of("doc", "b"))
+	assert.Equal(t, entryMissing, entries.of("doc", "c"))
+	assert.Equal(t, entryLoop, entries.of("doc", "d"))
+	assert.Equal(t, entryLoop, entries.of("doc", "e"))
 }

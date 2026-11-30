@@ -8,24 +8,17 @@ import (
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
 )
 
-// pathWalk is hasEntryPointOrLoop from pkg/js's validate-dsl.ts: it walks every
-// path out of a relation, skipping relations already on the path, and takes
-// exponential time on some models. It is the reference resolveEntryPoints must
-// match while answering without walking paths.
+// pathWalk is the previous entry-point check. Keep it independent of the resolver.
 func pathWalk(idx *index, typeName, relationName string, rewrite *openfgav1.Userset,
-	visited map[string]map[string]bool) entryPointResult {
+	visited map[relationRef]bool) entryPoint {
 	if relationName == "" || rewrite == nil {
-		return entryPointResult{}
+		return entryMissing
 	}
 
-	if visited[typeName] == nil {
-		visited[typeName] = map[string]bool{}
-	}
-
-	visited[typeName][relationName] = true
+	visited[relationRef{typeName, relationName}] = true
 
 	if !idx.relationDefined(typeName, relationName) {
-		return entryPointResult{}
+		return entryMissing
 	}
 
 	switch rewrite.GetUserset().(type) {
@@ -33,33 +26,33 @@ func pathWalk(idx *index, typeName, relationName string, rewrite *openfgav1.User
 		for _, restriction := range idx.directTypeRestrictions(typeName, relationName) {
 			restrictedType, restrictedRelation := restriction.GetType(), restriction.GetRelation()
 			if restrictedRelation == "" || restriction.GetWildcard() != nil {
-				return entryPointResult{hasEntry: true}
+				return entryFound
 			}
 
 			assignable := idx.userset(restrictedType, restrictedRelation)
 			if assignable == nil {
-				return entryPointResult{}
+				return entryMissing
 			}
 
-			if visited[restrictedType][restrictedRelation] {
+			if visited[relationRef{restrictedType, restrictedRelation}] {
 				continue
 			}
 
-			if pathWalk(idx, restrictedType, restrictedRelation, assignable, copyPath(visited)).hasEntry {
-				return entryPointResult{hasEntry: true}
+			if pathWalk(idx, restrictedType, restrictedRelation, assignable, maps.Clone(visited)) == entryFound {
+				return entryFound
 			}
 		}
 
-		return entryPointResult{}
+		return entryMissing
 
 	case *openfgav1.Userset_ComputedUserset:
 		computed := rewrite.GetComputedUserset().GetRelation()
 		if computed == "" || !idx.relationDefined(typeName, computed) {
-			return entryPointResult{}
+			return entryMissing
 		}
 
-		if visited[typeName][computed] {
-			return entryPointResult{loop: true}
+		if visited[relationRef{typeName, computed}] {
+			return entryLoop
 		}
 
 		return pathWalk(idx, typeName, computed, idx.userset(typeName, computed), visited)
@@ -69,86 +62,73 @@ func pathWalk(idx *index, typeName, relationName string, rewrite *openfgav1.User
 		computed := rewrite.GetTupleToUserset().GetComputedUserset().GetRelation()
 
 		if tupleset == "" || computed == "" || !idx.relationDefined(typeName, tupleset) {
-			return entryPointResult{}
+			return entryMissing
 		}
 
 		for _, restriction := range idx.directTypeRestrictions(typeName, tupleset) {
 			assignable := idx.userset(restriction.GetType(), computed)
-			if assignable == nil || visited[restriction.GetType()][computed] {
+			if assignable == nil || visited[relationRef{restriction.GetType(), computed}] {
 				continue
 			}
 
-			if pathWalk(idx, restriction.GetType(), computed, assignable, copyPath(visited)).hasEntry {
-				return entryPointResult{hasEntry: true}
+			if pathWalk(idx, restriction.GetType(), computed, assignable, maps.Clone(visited)) == entryFound {
+				return entryFound
 			}
 		}
 
-		return entryPointResult{}
+		return entryMissing
 
 	case *openfgav1.Userset_Union:
-		hasLoop := false
+		result := entryMissing
 
 		for _, child := range rewrite.GetUnion().GetChild() {
-			result := pathWalk(idx, typeName, relationName, child, copyPath(visited))
-			if result.hasEntry {
-				return entryPointResult{hasEntry: true}
+			switch pathWalk(idx, typeName, relationName, child, maps.Clone(visited)) {
+			case entryFound:
+				return entryFound
+			case entryLoop:
+				result = entryLoop
 			}
-
-			hasLoop = hasLoop || result.loop
 		}
 
-		return entryPointResult{loop: hasLoop}
+		return result
 
 	case *openfgav1.Userset_Intersection:
 		for _, child := range rewrite.GetIntersection().GetChild() {
-			result := pathWalk(idx, typeName, relationName, child, copyPath(visited))
-			if !result.hasEntry {
-				return entryPointResult{loop: result.loop}
+			if result := pathWalk(idx, typeName, relationName, child, maps.Clone(visited)); result != entryFound {
+				return result
 			}
 		}
 
-		return entryPointResult{hasEntry: true}
+		return entryFound
 
 	case *openfgav1.Userset_Difference:
 		for _, operand := range []*openfgav1.Userset{rewrite.GetDifference().GetBase(), rewrite.GetDifference().GetSubtract()} {
-			result := pathWalk(idx, typeName, relationName, operand, copyPath(visited))
-			if !result.hasEntry {
-				return entryPointResult{loop: result.loop}
+			if result := pathWalk(idx, typeName, relationName, operand, maps.Clone(visited)); result != entryFound {
+				return result
 			}
 		}
 
-		return entryPointResult{hasEntry: true}
+		return entryFound
 	}
 
-	return entryPointResult{}
+	return entryMissing
 }
 
-func copyPath(visited map[string]map[string]bool) map[string]map[string]bool {
-	copied := make(map[string]map[string]bool, len(visited))
-	for typeName, relations := range visited {
-		copied[typeName] = maps.Clone(relations)
-	}
-
-	return copied
-}
-
-// TestEntryPointsMatchPathWalk checks resolveEntryPoints against pathWalk on
-// random models mixing every kind of rewrite with loops, shared dependencies
-// and references to missing relations.
 func TestEntryPointsMatchPathWalk(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2))
 
-	for range 5000 {
+	for trial := range 5000 {
 		model := randomModel(random)
 		idx := newIndex(model)
 		entryPoints := resolveEntryPoints(idx)
 
 		for _, typeDef := range model.GetTypeDefinitions() {
 			for relationName, rewrite := range typeDef.GetRelations() {
-				want := pathWalk(idx, typeDef.GetType(), relationName, rewrite, map[string]map[string]bool{})
-				if got := entryPoints.of(typeDef.GetType(), relationName); got != want {
-					t.Fatalf("%s#%s: got %+v, want %+v, in model %v",
-						typeDef.GetType(), relationName, got, want, model)
+				ref := relationRef{typeDef.GetType(), relationName}
+				want := pathWalk(idx, ref.typeName, ref.relationName, rewrite, make(map[relationRef]bool))
+				if got := entryPoints[ref].result(); got != want {
+					t.Fatalf("model %d, %s#%s: got %v, want %v: %v",
+						trial, ref.typeName, ref.relationName, got, want, model)
 				}
 			}
 		}

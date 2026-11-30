@@ -33,6 +33,12 @@ func validateRelationReferences(idx *index, src source) error {
 		if meta := typeDef.GetMetadata(); meta != nil {
 			relationsMetadata := meta.GetRelations()
 			for _, relationName := range slices.Sorted(maps.Keys(relationsMetadata)) {
+				// Metadata for a relation the type does not define is not
+				// checked, as in pkg/js.
+				if _, defined := typeDef.GetRelations()[relationName]; !defined {
+					continue
+				}
+
 				errs = append(errs, validateTypeRestrictions(idx, src, typeDef, relationName,
 					relationsMetadata[relationName], typeLine))
 			}

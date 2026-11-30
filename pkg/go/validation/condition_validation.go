@@ -13,6 +13,10 @@ import (
 type conditionUse struct {
 	typeName     string
 	relationName string
+	// orphan marks a use in the metadata of a relation the type does not
+	// define. As in pkg/js, it counts as a use of the condition, but the
+	// condition is not required to be defined.
+	orphan bool
 }
 
 // validateConditions runs the three condition checks: every referenced
@@ -61,11 +65,14 @@ func conditionUses(model *openfgav1.AuthorizationModel) map[string][]conditionUs
 	for _, typeDef := range model.GetTypeDefinitions() {
 		relationsMetadata := typeDef.GetMetadata().GetRelations()
 		for _, relationName := range slices.Sorted(maps.Keys(relationsMetadata)) {
+			_, defined := typeDef.GetRelations()[relationName]
+
 			for _, restriction := range relationsMetadata[relationName].GetDirectlyRelatedUserTypes() {
 				if condition := restriction.GetCondition(); condition != "" {
 					uses[condition] = append(uses[condition], conditionUse{
 						typeName:     typeDef.GetType(),
 						relationName: relationName,
+						orphan:       !defined,
 					})
 				}
 			}
@@ -97,6 +104,10 @@ func undefinedConditions(model *openfgav1.AuthorizationModel, src source,
 		}
 
 		for _, use := range uses[conditionName] {
+			if use.orphan {
+				continue
+			}
+
 			// Anchor the relation line lookup to the referencing type's
 			// declaration so the correct `define` is found when several types
 			// share a relation name.

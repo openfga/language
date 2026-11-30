@@ -349,3 +349,30 @@
       metadata:
         symbol: "editor"
         errorType: duplicated-error
+
+- name: metadata for a relation the type does not define is ignored
+  json: |
+    {
+      "schema_version": "1.1",
+      "type_definitions": [
+        { "type": "user" },
+        {
+          "type": "doc",
+          "relations": { "viewer": { "this": {} } },
+          "metadata": {
+            "relations": {
+              "viewer": { "directly_related_user_types": [{ "type": "user" }] },
+              "ghost": {
+                "directly_related_user_types": [
+                  { "type": "user" },
+                  { "type": "user" },
+                  { "type": "nope" },
+                  { "type": "user", "condition": "missing" }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  expected_errors: []

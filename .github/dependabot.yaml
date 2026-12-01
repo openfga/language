@@ -6,6 +6,8 @@ updates:
     directory: "/pkg/go"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       dependencies:
         patterns:
@@ -15,6 +17,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: "gradle/actions/setup-gradle"
         versions: [">= 6.0.0, < 6.1.0"]
@@ -27,6 +31,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       dependencies:
         patterns:
@@ -36,6 +42,8 @@ updates:
     directory: "/pkg/js"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: "eslint"
         versions: [">=10.0.0 <11.0.0"]

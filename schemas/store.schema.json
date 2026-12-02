@@ -5,9 +5,6 @@
   "description": "A store file (.fga.yaml) as used by `fga model test` and `fga store import`.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "tests"
-  ],
   "properties": {
     "name": {
       "type": "string",
@@ -104,6 +101,7 @@
                 },
                 "users": {
                   "type": "array",
+                  "minItems": 1,
                   "items": {
                     "type": "string",
                     "pattern": "^(?:[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*#[^:#@\\*\\s]{1,50}|(?=\\S{2,256}$)[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*|[^:#@\\*\\s]{1,254}:\\*)$"
@@ -117,6 +115,7 @@
                 },
                 "objects": {
                   "type": "array",
+                  "minItems": 1,
                   "items": {
                     "type": "string",
                     "pattern": "^(?=\\S{2,256}$)[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"

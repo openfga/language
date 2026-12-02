@@ -74,6 +74,20 @@ func TestUsersetSetsExactlyOneRewrite(t *testing.T) {
 	require.Equal(t, false, userset["additionalProperties"])
 }
 
+func TestUsersetRewritesAreNotNullable(t *testing.T) {
+	t.Parallel()
+
+	userset := definition(t, generated(t), "userset")
+	properties, ok := userset["properties"].(map[string]any)
+	require.True(t, ok)
+
+	// {"intersection": null} reads as an empty userset, so the selected rewrite can't be null.
+	for name, property := range properties {
+		require.Contains(t, property, "$ref", name)
+		require.NotContains(t, property, "anyOf", name)
+	}
+}
+
 func TestTupleToUsersetRequiresTheComputedUsersetUnderEitherName(t *testing.T) {
 	t.Parallel()
 

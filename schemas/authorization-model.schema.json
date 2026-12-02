@@ -372,84 +372,28 @@
       "minProperties": 1,
       "properties": {
         "computedUserset": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/definitions/objectRelation"
-            }
-          ]
+          "$ref": "#/definitions/objectRelation"
         },
         "computed_userset": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/definitions/objectRelation"
-            }
-          ]
+          "$ref": "#/definitions/objectRelation"
         },
         "difference": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/definitions/difference"
-            }
-          ]
+          "$ref": "#/definitions/difference"
         },
         "intersection": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/definitions/usersets"
-            }
-          ]
+          "$ref": "#/definitions/usersets"
         },
         "this": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/definitions/directUserset"
-            }
-          ]
+          "$ref": "#/definitions/directUserset"
         },
         "tupleToUserset": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/definitions/tupleToUserset"
-            }
-          ]
+          "$ref": "#/definitions/tupleToUserset"
         },
         "tuple_to_userset": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/definitions/tupleToUserset"
-            }
-          ]
+          "$ref": "#/definitions/tupleToUserset"
         },
         "union": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/definitions/usersets"
-            }
-          ]
+          "$ref": "#/definitions/usersets"
         }
       },
       "type": "object"

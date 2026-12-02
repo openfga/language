@@ -133,6 +133,16 @@ describe("published JSON schemas", () => {
       expect(validate({ tests: [{ check: [bothObjects] }] })).toBe(false);
     });
 
+    it("accepts an import-only store file without tests", () => {
+      expect(validate({ model_file: "model.fga", tuples: [] })).toBe(true);
+    });
+
+    it("rejects a check with an empty users or objects list", () => {
+      const assertions = { viewer: true };
+      expect(validate({ tests: [{ check: [{ users: [], object: "document:a", assertions }] }] })).toBe(false);
+      expect(validate({ tests: [{ check: [{ user: "user:anne", objects: [], assertions }] }] })).toBe(false);
+    });
+
     it("requires a user and an object in a check", () => {
       expect(validate({ tests: [{ check: [{ object: "document:roadmap", assertions: { viewer: true } }] }] })).toBe(
         false,
@@ -210,6 +220,10 @@ describe("published JSON schemas", () => {
       expect(validate(model({ viewer: { difference: { base: { this: {} } } } }))).toBe(false);
       expect(validate(model({ viewer: { tupleToUserset: { tupleset: { relation: "parent" } } } }))).toBe(false);
       expect(validate(model({ viewer: { thiss: {} } }))).toBe(false);
+      // protojson reads null as unset, so these are empty rewrites too
+      expect(validate(model({ viewer: { intersection: null } }))).toBe(false);
+      expect(validate(model({ viewer: { this: null } }))).toBe(false);
+      expect(validate(model({ viewer: { union: { child: [{ computedUserset: null }] } } }))).toBe(false);
     });
 
     it("rejects a model without a schema version", () => {

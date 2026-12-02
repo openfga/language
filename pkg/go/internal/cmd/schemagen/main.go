@@ -196,12 +196,21 @@ func (g *generator) field(fd protoreflect.FieldDescriptor) (map[string]any, bool
 	}
 
 	required := isRequired(fd, rules)
-	if !required && (fd.IsMap() || fd.IsList() || fd.Kind() == protoreflect.MessageKind) {
+	if !required && !selectsMessage(fd) && (fd.IsMap() || fd.IsList() || fd.Kind() == protoreflect.MessageKind) {
 		// protojson reads null as an unset field.
 		schema = nullable(schema)
 	}
 
 	return schema, required
+}
+
+// selectsMessage reports whether the field belongs to a oneof that holds every
+// field of its message, like the rewrites of Userset. The message must set one of
+// them, and a null reads as unset, so such a field can't be null.
+func selectsMessage(fd protoreflect.FieldDescriptor) bool {
+	od := fd.ContainingOneof()
+
+	return od != nil && !od.IsSynthetic() && od.Fields().Len() == fd.ContainingMessage().Fields().Len()
 }
 
 // mapField returns the schema of a map field.

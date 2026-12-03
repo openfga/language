@@ -63,6 +63,7 @@ cd pkg/java && ./gradlew test --tests "dev.openfga.language.DslToJsonShould"
 │   │   ├── gen/                         # Generated ANTLR parser
 │   │   ├── transformer/                 # DSL↔JSON transformation
 │   │   ├── graph/                       # Graph-based utilities (Go only)
+│   │   ├── equivalentchecks/            # Groups equivalent BatchCheck checks for the SDKs
 │   │   └── validation/                  # Validation rules
 │   ├── js/                              # TypeScript implementation
 │   │   ├── gen/                         # Generated ANTLR parser

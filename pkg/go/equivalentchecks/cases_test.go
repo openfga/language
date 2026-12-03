@@ -6,8 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/openfga/language/pkg/go/equivalentchecks"
 )
 
@@ -52,7 +50,7 @@ func TestSharedCases(t *testing.T) {
 	t.Parallel()
 
 	file, err := os.Open("../../../tests/data/equivalent-checks-cases.json")
-	require.NoError(t, err)
+	requireNoError(t, err)
 
 	defer file.Close()
 
@@ -63,15 +61,18 @@ func TestSharedCases(t *testing.T) {
 	decoder.DisallowUnknownFields()
 
 	var cases sharedCases
-	require.NoError(t, decoder.Decode(&cases))
-	require.Len(t, cases.Cases, sharedCasesCount)
+	requireNoError(t, decoder.Decode(&cases))
+
+	if len(cases.Cases) != sharedCasesCount {
+		t.Fatalf("got %d shared cases, want %d", len(cases.Cases), sharedCasesCount)
+	}
 
 	for _, testCase := range cases.Cases {
 		t.Run(testCase.Name, func(t *testing.T) {
 			t.Parallel()
 
 			aliases, err := equivalentchecks.NewAliases(testCase.Model)
-			require.NoError(t, err)
+			requireNoError(t, err)
 
 			checks := make([]equivalentchecks.Check, 0, len(testCase.Checks))
 			for _, check := range testCase.Checks {
@@ -87,7 +88,7 @@ func TestSharedCases(t *testing.T) {
 				sent = append(sent, sentAsJSON(group, checks))
 			}
 
-			require.Equal(t, testCase.ExpectedSent, sent)
+			requireEqual(t, testCase.ExpectedSent, sent)
 		})
 	}
 }
@@ -179,18 +180,25 @@ func requireEveryCheckInOneGroup(t *testing.T, groups []equivalentchecks.Group, 
 	seen := make([]bool, checks)
 
 	for _, group := range groups {
-		require.NotEmpty(t, group.Members)
-		require.True(t, slices.IsSorted(group.Members), "members aren't in ascending order: %v", group.Members)
-
-		if group.AsIs {
-			require.Len(t, group.Members, 1)
+		switch {
+		case len(group.Members) == 0:
+			t.Fatalf("group %+v has no members", group)
+		case !slices.IsSorted(group.Members):
+			t.Fatalf("members aren't in ascending order: %v", group.Members)
+		case group.AsIs && len(group.Members) != 1:
+			t.Fatalf("a check sent as is is merged: %+v", group)
 		}
 
 		for _, member := range group.Members {
-			require.False(t, seen[member], "check %d is in two groups", member)
+			if seen[member] {
+				t.Fatalf("check %d is in two groups", member)
+			}
+
 			seen[member] = true
 		}
 	}
 
-	require.NotContains(t, seen, false, "a check isn't in any group")
+	if index := slices.Index(seen, false); index >= 0 {
+		t.Fatalf("check %d isn't in any group", index)
+	}
 }

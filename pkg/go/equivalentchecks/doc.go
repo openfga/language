@@ -18,7 +18,8 @@
 //
 // Only plain JSON values can be compared: maps with string keys, slices, arrays, numbers,
 // bools, nil and strings in valid UTF-8. A context holding anything else, like a struct,
-// time.Time, json.RawMessage or a type with its own MarshalJSON, is not merged.
+// time.Time, []byte (which encodes as base64), json.RawMessage or a type with its own
+// MarshalJSON, is not merged.
 //
 // Every group is sent with its final relation, a group of one too. These checks are sent
 // exactly as written, with the caller's relation, and are never merged:
@@ -40,6 +41,6 @@
 // Every SDK runs the shared cases in tests/data/equivalent-checks-cases.json, so ports
 // of this package give the same groups.
 //
-// The package imports only the standard library, so SDKs can use it without pulling in
-// gRPC or protobuf.
+// The package is its own module with no requirements, so SDKs that import it don't pick
+// up gRPC or protobuf, in the build or the module graph.
 package equivalentchecks

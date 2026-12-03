@@ -9,8 +9,9 @@ import (
 	"github.com/openfga/language/pkg/go/equivalentchecks"
 )
 
-// sharedCasesCount catches a truncated or partly read cases file.
-const sharedCasesCount = 68
+// minSharedCases is how many cases the file had when this test was last changed, so a
+// truncated or partly read file fails while new cases don't need a change here.
+const minSharedCases = 70
 
 type sharedCases struct {
 	Note  string       `json:"note"`
@@ -63,8 +64,8 @@ func TestSharedCases(t *testing.T) {
 	var cases sharedCases
 	requireNoError(t, decoder.Decode(&cases))
 
-	if len(cases.Cases) != sharedCasesCount {
-		t.Fatalf("got %d shared cases, want %d", len(cases.Cases), sharedCasesCount)
+	if len(cases.Cases) < minSharedCases {
+		t.Fatalf("got %d shared cases, want at least %d", len(cases.Cases), minSharedCases)
 	}
 
 	for _, testCase := range cases.Cases {

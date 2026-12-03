@@ -16,6 +16,10 @@
 // and no contextual tuples don't match an empty list. Contextual tuples can be in any
 // order. A value that can't be compared exactly is not merged.
 //
+// Only plain JSON values can be compared: maps with string keys, slices, arrays, numbers,
+// bools, nil and strings in valid UTF-8. A context holding anything else, like a struct,
+// time.Time, json.RawMessage or a type with its own MarshalJSON, is not merged.
+//
 // Every group is sent with its final relation, a group of one too. These checks are sent
 // exactly as written, with the caller's relation, and are never merged:
 //
@@ -23,6 +27,9 @@
 //   - A userset on the same object whose relation is anywhere in the chain, like
 //     document:1#can_view checking can_share on document:1.
 //   - A check whose contextual tuples repeat a user, relation and object.
+//   - A check whose user, relation or object, or a contextual tuple's user, relation,
+//     object or condition name, isn't valid UTF-8. JSON encoding turns invalid UTF-8 into
+//     U+FFFD, so two different strings could reach the server as the same one.
 //
 // Read each model once with [NewAliases] and keep the result. [Aliases.Resolve] doesn't
 // change its input, and the same model and checks, in the same order, always give the

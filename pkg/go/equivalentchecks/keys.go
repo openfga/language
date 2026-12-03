@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,11 +22,16 @@ const absent = "-"
 // contextKey returns a key that is the same for two contexts only if the server gets the
 // same values for them, or false if the context can't be compared exactly.
 //
-// A context is compared by its JSON encoding, since that's what the SDK sends. Encoding
-// fails for NaN, infinities, channels, functions and cycles, so those can't be compared.
+// A context is compared by its JSON encoding, since that's what the SDK sends. Only plain
+// JSON values can be compared (see plainJSON), and encoding them fails only for NaN and
+// infinities.
 func contextKey(context any) (string, bool) {
 	if context == nil {
 		return absent, true
+	}
+
+	if !plainJSON(reflect.ValueOf(context), 0) {
+		return "", false
 	}
 
 	encoded, err := json.Marshal(context)
@@ -201,13 +207,8 @@ func appendObject(key []byte, decoder *json.Decoder, depth int) ([]byte, bool) {
 
 	key = append(key, '{')
 
-	for i, member := range members {
-		// A key repeated by a json.RawMessage or a MarshalJSON method. The server could
-		// reject it or keep either copy, so don't guess.
-		if i > 0 && members[i-1].name == member.name {
-			return nil, false
-		}
-
+	// The JSON comes from a Go map, so no key repeats.
+	for _, member := range members {
 		key = appendString(key, member.name)
 		key = append(key, member.value...)
 	}

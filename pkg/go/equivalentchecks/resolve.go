@@ -3,6 +3,7 @@ package equivalentchecks
 import (
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // mergedIDPrefix starts the correlation ID of a merged group, followed by its number.
@@ -15,9 +16,12 @@ type Check struct {
 	Relation      string
 	Object        string
 
-	// Context is nil, or anything that encodes to JSON null, for no context. Any other
-	// value is compared by its JSON encoding, which is what the SDK sends, and must encode
-	// to an object.
+	// Context is nil, or a nil map or pointer, for no context. Otherwise it's compared by
+	// its JSON encoding, and only a map with string keys holding plain JSON values can be
+	// compared: nil, bools, numbers, json.Number, strings in valid UTF-8, and slices,
+	// arrays, maps and pointers holding these. A check whose context holds anything else,
+	// like a struct, time.Time, []byte, json.RawMessage or a type with a MarshalJSON or
+	// MarshalText method, isn't merged.
 	Context any
 
 	// ContextualTuples is nil for no contextual tuples. A non-nil empty slice is an empty
@@ -204,6 +208,10 @@ func mergedID(next int, callerIDs map[string]bool) (string, int) {
 
 // finalRelation returns the relation to send a check with, or false to send it as is.
 func (a *Aliases) finalRelation(check *Check) (string, bool) {
+	if !validUTF8(check) {
+		return "", false
+	}
+
 	objectType, objectID, ok := strings.Cut(check.Object, ":")
 	relations, known := a.types[objectType]
 
@@ -247,6 +255,29 @@ func (a *Aliases) finalRelation(check *Check) (string, bool) {
 	}
 
 	return resolved.final, true
+}
+
+// validUTF8 reports whether the user, relation and object of a check and of its
+// contextual tuples, and the names of their conditions, are valid UTF-8. JSON encoding
+// turns invalid UTF-8 into U+FFFD, so two strings that differ here could reach the server
+// as the same one, and the rules that compare them would be wrong.
+func validUTF8(check *Check) bool {
+	if !utf8.ValidString(check.User) || !utf8.ValidString(check.Relation) || !utf8.ValidString(check.Object) {
+		return false
+	}
+
+	for i := range check.ContextualTuples {
+		tuple := &check.ContextualTuples[i]
+		if !utf8.ValidString(tuple.User) || !utf8.ValidString(tuple.Relation) || !utf8.ValidString(tuple.Object) {
+			return false
+		}
+
+		if tuple.Condition != nil && !utf8.ValidString(tuple.Condition.Name) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // repeatsATuple reports whether two tuples have the same user, relation and object,

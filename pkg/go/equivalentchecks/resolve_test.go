@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -76,38 +78,77 @@ func nested(depth int) any {
 	return value
 }
 
+// encodingPanics fails loudly if json.Marshal calls its method. A method could encode a
+// different value each time, or change the caller's values, so it must never be called.
+type encodingPanics struct{}
+
+func (encodingPanics) MarshalJSON() ([]byte, error) {
+	panic("MarshalJSON was called")
+}
+
+// textPanics is like encodingPanics, for MarshalText.
+type textPanics string
+
+func (textPanics) MarshalText() ([]byte, error) {
+	panic("MarshalText was called")
+}
+
 func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 	t.Parallel()
 
 	cycle := map[string]any{}
 	cycle["self"] = cycle
 
+	pointerCycle := new(any)
+	*pointerCycle = pointerCycle
+
 	values := map[string]any{
-		"NaN":                         map[string]any{"x": math.NaN()},
-		"infinity":                    map[string]any{"x": math.Inf(-1)},
-		"a number too large":          map[string]any{"x": json.Number("1e400")},
-		"a channel":                   map[string]any{"x": make(chan int)},
-		"a function":                  map[string]any{"x": func() {}},
-		"a cycle":                     cycle,
-		"nesting deeper than 100":     nested(101),
-		"a repeated key":              json.RawMessage(`{"x": 1, "x": 1}`),
-		"a repeated key in a list":    map[string]any{"x": []any{json.RawMessage(`{"y": 1, "y": 2}`)}},
-		"invalid JSON":                json.RawMessage(`{`),
-		"a list at the top level":     []any{"x"},
-		"a string at the top level":   "x",
-		"a number at the top level":   1,
-		"a boolean at the top level":  true,
-		"a struct that isn't encoded": struct{ X chan int }{},
+		"NaN":                                 map[string]any{"x": math.NaN()},
+		"infinity":                            map[string]any{"x": math.Inf(-1)},
+		"a number too large":                  map[string]any{"x": json.Number("1e400")},
+		"a complex number":                    map[string]any{"x": complex(1, 2)},
+		"a channel":                           map[string]any{"x": make(chan int)},
+		"a function":                          map[string]any{"x": func() {}},
+		"a map cycle":                         cycle,
+		"a pointer cycle":                     map[string]any{"x": pointerCycle},
+		"nesting deeper than 100":             nested(101),
+		"time.Time":                           map[string]any{"at": time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
+		"json.RawMessage":                     json.RawMessage(`{"x": 1}`),
+		"json.RawMessage with a lone \\ud800": json.RawMessage(`{"x": "\ud800"}`),
+		"json.RawMessage in a map":            map[string]any{"x": json.RawMessage(`1`)},
+		"a struct":                            struct{ X int }{1},
+		"a pointer to a struct":               &struct{ X int }{1},
+		"a struct in a map":                   map[string]any{"x": struct{}{}},
+		"[]byte":                              map[string]any{"x": []byte("abc")},
+		"a MarshalJSON method in a map":       map[string]any{"x": []any{encodingPanics{}}},
+		"a MarshalText method in a map":       map[string]any{"x": textPanics("a")},
+		"a map with MarshalText keys":         map[textPanics]any{"x": 1},
+		"a map with int keys":                 map[int]any{1: "x"},
+		"invalid UTF-8 in a string":           map[string]any{"x": "\xff"},
+		"invalid UTF-8 in a key":              map[string]any{"\xff": 1},
+		"a list at the top level":             []any{"x"},
+		"a string at the top level":           "x",
+		"a number at the top level":           1,
+		"a boolean at the top level":          true,
 	}
 
 	aliases := newAliases(t, documentModel)
+	plain := map[string]any{"x": 1}
+
+	// The two checks with plain values still merge.
+	expected := []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1), group("merged-1", "viewer", 2, 3)}
 
 	for name, value := range values {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			groups := aliases.Resolve([]equivalentchecks.Check{check("a", value), check("b", value)})
-			require.Equal(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}, groups)
+			groups := aliases.Resolve([]equivalentchecks.Check{
+				check("a", value),
+				check("b", value),
+				check("c", plain),
+				check("d", plain),
+			})
+			require.Equal(t, expected, groups)
 		})
 
 		t.Run(name+" in a condition", func(t *testing.T) {
@@ -116,8 +157,10 @@ func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 			groups := aliases.Resolve([]equivalentchecks.Check{
 				checkWithConditionContext("a", value),
 				checkWithConditionContext("b", value),
+				checkWithConditionContext("c", plain),
+				checkWithConditionContext("d", plain),
 			})
-			require.Equal(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}, groups)
+			require.Equal(t, expected, groups)
 		})
 	}
 }
@@ -151,41 +194,139 @@ func TestAValueThatCantBeComparedDoesNotStopOtherChecksMerging(t *testing.T) {
 	}, groups)
 }
 
-// mustNotBeEncoded fails the test if Resolve encodes it.
-type mustNotBeEncoded struct {
-	t *testing.T
-}
-
-func (value mustNotBeEncoded) MarshalJSON() ([]byte, error) {
-	value.t.Error("the context of a check that can't merge with another was encoded")
-
-	return []byte(`{}`), nil
-}
-
+// Not parallel: AllocsPerRun changes GOMAXPROCS while it runs.
 func TestOnlyComparesValuesOfChecksThatCouldMerge(t *testing.T) {
+	aliases := newAliases(t, documentModel)
+	allocations := func(checks []equivalentchecks.Check) int {
+		return int(testing.AllocsPerRun(10, func() { aliases.Resolve(checks) }))
+	}
+
+	shared := func(context map[string]any) []equivalentchecks.Check {
+		return []equivalentchecks.Check{check("a", context), checkWithConditionContext("b", context)}
+	}
+
+	unshared := func(context map[string]any) []equivalentchecks.Check {
+		otherUser := check("b", context)
+		otherUser.User = "user:bob"
+		otherRelation := checkWithConditionContext("c", context)
+		otherRelation.Relation = "unknown"
+		repeatedAsIs := otherRelation
+		repeatedAsIs.CorrelationID = "d"
+
+		return []equivalentchecks.Check{check("a", context), otherUser, otherRelation, repeatedAsIs}
+	}
+
+	small := map[string]any{"x": 1}
+	large := make(map[string]any, 1000)
+
+	for i := range 1000 {
+		large[strconv.Itoa(i)] = []any{i, "value"}
+	}
+
+	// Comparing a large context allocates more, so the size of the values of checks that
+	// can't merge with another must not change how much Resolve allocates.
+	require.Less(t, allocations(shared(small)), allocations(shared(large)))
+	require.Equal(t, allocations(unshared(small)), allocations(unshared(large)))
+}
+
+func TestInvalidUTF8InAnIdentityIsSentAsIs(t *testing.T) {
 	t.Parallel()
 
-	value := mustNotBeEncoded{t}
-	otherUser := check("b", value)
-	otherUser.User = "user:bob"
-	otherRelation := checkWithConditionContext("c", value)
-	otherRelation.Relation = "unknown"
-	repeatedAsIs := otherRelation
-	repeatedAsIs.CorrelationID = "d"
+	withTuple := func(id string, change func(*equivalentchecks.Tuple)) equivalentchecks.Check {
+		c := checkWithConditionContext(id, nil)
+		change(&c.ContextualTuples[0])
 
-	groups := newAliases(t, documentModel).Resolve([]equivalentchecks.Check{
-		check("a", value),
-		otherUser,
-		otherRelation,
-		repeatedAsIs,
-	})
+		return c
+	}
 
-	require.Equal(t, []equivalentchecks.Group{
-		group("a", "viewer", 0),
-		group("b", "viewer", 1),
-		asIs("c", "unknown", 2),
-		asIs("d", "unknown", 3),
-	}, groups)
+	tests := map[string]func(id string) equivalentchecks.Check{
+		"user": func(id string) equivalentchecks.Check {
+			c := check(id, nil)
+			c.User = "user:\xff"
+
+			return c
+		},
+		"relation": func(id string) equivalentchecks.Check {
+			c := check(id, nil)
+			c.Relation = "can_view\xff"
+
+			return c
+		},
+		"object": func(id string) equivalentchecks.Check {
+			c := check(id, nil)
+			c.Object = "document:\xff"
+
+			return c
+		},
+		"contextual tuple user": func(id string) equivalentchecks.Check {
+			return withTuple(id, func(tuple *equivalentchecks.Tuple) { tuple.User = "user:\xff" })
+		},
+		"contextual tuple relation": func(id string) equivalentchecks.Check {
+			return withTuple(id, func(tuple *equivalentchecks.Tuple) { tuple.Relation = "viewer\xff" })
+		},
+		"contextual tuple object": func(id string) equivalentchecks.Check {
+			return withTuple(id, func(tuple *equivalentchecks.Tuple) { tuple.Object = "document:\xff" })
+		},
+		"condition name": func(id string) equivalentchecks.Check {
+			return withTuple(id, func(tuple *equivalentchecks.Tuple) { tuple.Condition.Name = "c\xff" })
+		},
+	}
+
+	aliases := newAliases(t, documentModel)
+
+	for name, newCheck := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			a, b := newCheck("a"), newCheck("b")
+			groups := aliases.Resolve([]equivalentchecks.Check{a, b, check("c", nil), check("d", nil)})
+
+			require.Equal(t, []equivalentchecks.Group{
+				asIs("a", a.Relation, 0),
+				asIs("b", b.Relation, 1),
+				group("merged-1", "viewer", 2, 3),
+			}, groups)
+		})
+	}
+}
+
+// Both reach the server as document:U+FFFD, so this is a userset on the same object
+// whose relation is the one asked for.
+func TestAUsersetOnTheSameObjectAfterEncodingIsSentAsIs(t *testing.T) {
+	t.Parallel()
+
+	groups := newAliases(t, documentModel).Resolve([]equivalentchecks.Check{{
+		CorrelationID: "a",
+		User:          "document:\xff#can_view",
+		Relation:      "can_view",
+		Object:        "document:\xfe",
+	}})
+
+	require.Equal(t, []equivalentchecks.Group{asIs("a", "can_view", 0)}, groups)
+}
+
+// Both users reach the server as user:U+FFFD, so the tuples repeat a user, relation and
+// object, and the server's answer could depend on their order.
+func TestContextualTuplesThatRepeatAfterEncodingAreSentAsIs(t *testing.T) {
+	t.Parallel()
+
+	tuple := func(user, condition string) equivalentchecks.Tuple {
+		return equivalentchecks.Tuple{
+			User:      user,
+			Relation:  "viewer",
+			Object:    "document:1",
+			Condition: &equivalentchecks.Condition{Name: condition},
+		}
+	}
+
+	first := check("a", nil)
+	first.ContextualTuples = []equivalentchecks.Tuple{tuple("user:\xff", "c1"), tuple("user:\xfe", "c2")}
+	second := check("b", nil)
+	second.ContextualTuples = []equivalentchecks.Tuple{tuple("user:\xfe", "c2"), tuple("user:\xff", "c1")}
+
+	groups := newAliases(t, documentModel).Resolve([]equivalentchecks.Check{first, second})
+
+	require.Equal(t, []equivalentchecks.Group{asIs("a", "can_view", 0), asIs("b", "can_view", 1)}, groups)
 }
 
 func TestNumbersCompareAsDoubles(t *testing.T) {
@@ -233,23 +374,25 @@ func TestNumbersCompareAsDoubles(t *testing.T) {
 	}
 }
 
-func TestContextIsComparedByItsJSONEncoding(t *testing.T) {
+func TestPlainValuesOfDifferentGoTypesAreComparedByTheirJSON(t *testing.T) {
 	t.Parallel()
 
-	type context struct {
-		X int    `json:"x"`
-		Y string `json:"y,omitempty"`
-	}
+	type name string
+
+	type attributes map[name]any
+
+	one := 1
 
 	groups := newAliases(t, documentModel).Resolve([]equivalentchecks.Check{
-		check("a", context{X: 1}),
-		check("b", map[string]any{"x": 1}),
-		check("c", &context{X: 1}),
-		check("d", json.RawMessage(` { "x" : 1.0 } `)),
-		check("e", map[string]int{"x": 1}),
+		check("a", map[string]any{"x": 1, "list": []any{"a", 2}}),
+		check("b", map[string]any{"x": 1.0, "list": []any{"a", json.Number("2")}}),
+		check("c", &map[string]any{"x": int8(1), "list": [2]any{"a", uint(2)}}),
+		check("d", attributes{"x": &one, "list": []any{name("a"), float32(2)}}),
+		check("e", map[name]any{"list": []any{"a", 2}, "x": json.Number("1.0")}),
+		check("f", map[string]int{"x": 1}),
 	})
 
-	require.Equal(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1, 2, 3, 4)}, groups)
+	require.Equal(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1, 2, 3, 4), group("f", "viewer", 5)}, groups)
 }
 
 func TestContextThatEncodesToNullIsNoContext(t *testing.T) {
@@ -259,18 +402,17 @@ func TestContextThatEncodesToNullIsNoContext(t *testing.T) {
 		check("a", nil),
 		check("b", map[string]any(nil)),
 		check("c", (*map[string]any)(nil)),
-		check("d", json.RawMessage(`null`)),
-		check("e", map[string]any{}),
-		checkWithConditionContext("f", nil),
-		checkWithConditionContext("g", map[string]any(nil)),
-		checkWithConditionContext("h", map[string]any{}),
+		check("d", map[string]any{}),
+		checkWithConditionContext("e", nil),
+		checkWithConditionContext("f", map[string]any(nil)),
+		checkWithConditionContext("g", map[string]any{}),
 	})
 
 	require.Equal(t, []equivalentchecks.Group{
-		group("merged-1", "viewer", 0, 1, 2, 3),
-		group("e", "viewer", 4),
-		group("merged-2", "viewer", 5, 6),
-		group("h", "viewer", 7),
+		group("merged-1", "viewer", 0, 1, 2),
+		group("d", "viewer", 3),
+		group("merged-2", "viewer", 4, 5),
+		group("g", "viewer", 6),
 	}, groups)
 }
 

@@ -8,9 +8,7 @@ import (
 	"github.com/openfga/language/pkg/go/transformer"
 )
 
-// buildDeepChainDSL builds one type with a long linear chain of computed-userset
-// relations r0 -> r1 -> ... -> base -> [user], the worst case for the
-// non-branching recursion path in hasEntryPointOrLoop.
+// Each relation aliases the one before it; base is directly assignable.
 func buildDeepChainDSL(depth int) string {
 	var b strings.Builder
 	b.WriteString("model\n  schema 1.1\ntype user\n")
@@ -25,10 +23,7 @@ func buildDeepChainDSL(depth int) string {
 	return b.String()
 }
 
-// buildWideUnionDSL builds a relation `wide` that is a union of width computed
-// usersets. Every member but the last computes itself and has no entry point;
-// the last resolves through base, so the union reaches it only after walking
-// every other member.
+// Only the last member has an entry point. The others reference themselves.
 func buildWideUnionDSL(width int) string {
 	var b strings.Builder
 	b.WriteString("model\n  schema 1.1\ntype user\n")
@@ -92,9 +87,61 @@ func TestCycleDetection_WideUnionTerminatesWithEntry(t *testing.T) {
 	}
 }
 
-// TestCycleDetection_SelfReferentialChainIsLoop verifies a relation that
-// computes itself through a chain (a->b->c->a) is still detected as a loop with
-// no entry point — the shared visited map must accumulate to see the back-edge.
+func wideIntersection(tb testing.TB, width int) *index {
+	tb.Helper()
+
+	var b strings.Builder
+	b.WriteString("model\n  schema 1.1\ntype user\ntype doc\n  relations\n")
+	operands := make([]string, width)
+	for i := range width {
+		name := fmt.Sprintf("r%04d", i)
+		fmt.Fprintf(&b, "    define %s: [user]\n", name)
+		operands[width-1-i] = name
+	}
+	fmt.Fprintf(&b, "    define wide: %s\n", strings.Join(operands, " and "))
+
+	model, err := transformer.TransformDSLToProto(b.String())
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	return newIndex(model)
+}
+
+func TestCycleDetection_WideIntersection(t *testing.T) {
+	const width = 1024
+	g := newEntryGraph(wideIntersection(t, width))
+	wide := g.relations[relationRef{"doc", "wide"}]
+	if len(g.ready) != width {
+		t.Fatalf("got %d ready inputs, want %d", len(g.ready), width)
+	}
+
+	// Deliver r1023 through r0000 in operand order. Each notification must
+	// account for one operand, even when the whole prefix is already satisfied.
+	for i := width - 1; i >= 0; i-- {
+		name := fmt.Sprintf("r%04d", i)
+		propagateEntries([]*entryNode{g.relations[relationRef{"doc", name}]})
+		if wide.remaining != i {
+			t.Fatalf("after %s: %d operands remaining, want %d", name, wide.remaining, i)
+		}
+	}
+	if got := wide.result(); got != entryFound {
+		t.Fatalf("wide: got %v, want an entry point", got)
+	}
+}
+
+func BenchmarkEntryPointsWideIntersection(b *testing.B) {
+	for _, width := range []int{256, 512, 1024, 2048} {
+		b.Run(fmt.Sprint(width), func(b *testing.B) {
+			idx := wideIntersection(b, width)
+			b.ReportAllocs()
+			for b.Loop() {
+				resolveEntryPoints(idx)
+			}
+		})
+	}
+}
+
 func TestCycleDetection_SelfReferentialChainIsLoop(t *testing.T) {
 	findings := entryPointsFor(t, `model
   schema 1.1
@@ -135,11 +182,6 @@ type doc
 	}
 }
 
-// TestCycleDetection_IntersectionSiblingIsolation checks that one intersection
-// operand's walk does not hide a relation from the next: `a` and `b` both reach
-// `x` through a type restriction, and `b` must still find the entry point there
-// after `a` has visited it. This holds only if copyVisited copies the inner
-// per-type maps as well as the outer one.
 func TestCycleDetection_IntersectionSiblingIsolation(t *testing.T) {
 	findings := entryPointsFor(t, `model
   schema 1.1
@@ -153,5 +195,63 @@ type doc
 
 	for _, finding := range findings {
 		t.Errorf("unexpected finding: %s", finding.Message)
+	}
+}
+
+const ladderDepth = 40
+
+// Both relations at each level depend on both relations at the level below.
+func buildLadderDSL(operator, a0, b0 string) string {
+	var b strings.Builder
+	b.WriteString("model\n  schema 1.1\ntype user\n")
+	b.WriteString("type doc\n  relations\n")
+	fmt.Fprintf(&b, "    define a0: %s\n    define b0: %s\n", a0, b0)
+	for i := 1; i <= ladderDepth; i++ {
+		fmt.Fprintf(&b, "    define a%d: a%d %s b%d\n", i, i-1, operator, i-1)
+		fmt.Fprintf(&b, "    define b%d: a%d %s b%d\n", i, i-1, operator, i-1)
+	}
+	return b.String()
+}
+
+func TestCycleDetection_SharedDependencies(t *testing.T) {
+	tests := []struct {
+		name     string
+		dsl      string
+		findings int
+	}{
+		{
+			name: "intersections",
+			dsl:  buildLadderDSL("and", "[user]", "[user]"),
+		},
+		{
+			name: "differences",
+			dsl:  buildLadderDSL("but not", "[user]", "[user]"),
+		},
+		{
+			name:     "unions over a loop",
+			dsl:      buildLadderDSL("or", "b0", "a0"),
+			findings: 2*ladderDepth + 2,
+		},
+		{
+			name:     "unions around a cycle",
+			dsl:      buildLadderDSL("or", fmt.Sprintf("a%d", ladderDepth), "a0"),
+			findings: 2*ladderDepth + 2,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			findings := entryPointsFor(t, test.dsl)
+
+			if len(findings) != test.findings {
+				t.Fatalf("expected %d findings, got %d: %v", test.findings, len(findings), findings)
+			}
+
+			for _, finding := range findings {
+				if !strings.HasSuffix(finding.Message, "(potential loop).") {
+					t.Errorf("expected a potential loop, got: %s", finding.Message)
+				}
+			}
+		})
 	}
 }

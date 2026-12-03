@@ -3565,6 +3565,103 @@
       ]
     },
     {
+      "name": "does not merge null and false",
+      "model": {
+        "conditions": {
+          "in_region": {
+            "expression": "region == \"eu\"",
+            "name": "in_region",
+            "parameters": {
+              "region": {
+                "type_name": "TYPE_NAME_STRING"
+              }
+            }
+          }
+        },
+        "schema_version": "1.1",
+        "type_definitions": [
+          {
+            "type": "user"
+          },
+          {
+            "metadata": {
+              "relations": {
+                "can_view": {},
+                "viewer": {
+                  "directly_related_user_types": [
+                    {
+                      "type": "user"
+                    },
+                    {
+                      "condition": "in_region",
+                      "type": "user"
+                    }
+                  ]
+                }
+              }
+            },
+            "relations": {
+              "can_view": {
+                "computedUserset": {
+                  "relation": "viewer"
+                }
+              },
+              "viewer": {
+                "this": {}
+              }
+            },
+            "type": "document"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "id": "a",
+          "user": "user:anne",
+          "relation": "can_view",
+          "object": "document:1",
+          "context": {
+            "region": "eu",
+            "x": null
+          }
+        },
+        {
+          "id": "b",
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:1",
+          "context": {
+            "region": "eu",
+            "x": false
+          }
+        }
+      ],
+      "expected_sent": [
+        {
+          "id": "a",
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:1",
+          "context": {
+            "region": "eu",
+            "x": null
+          },
+          "for": ["a"]
+        },
+        {
+          "id": "b",
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:1",
+          "context": {
+            "region": "eu",
+            "x": false
+          },
+          "for": ["b"]
+        }
+      ]
+    },
+    {
       "name": "does not merge no context and an empty context",
       "model": {
         "conditions": {

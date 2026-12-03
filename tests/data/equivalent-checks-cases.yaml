@@ -1480,6 +1480,43 @@
       context: { region: "eu" }
       for: [b]
 
+- name: does not merge null and false
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type document
+      relations
+        define viewer: [user, user with in_region]
+        define can_view: viewer
+    condition in_region(region: string) {
+      region == "eu"
+    }
+  checks:
+    - id: a
+      user: "user:anne"
+      relation: can_view
+      object: "document:1"
+      context: { region: "eu", x: null }
+    - id: b
+      user: "user:anne"
+      relation: viewer
+      object: "document:1"
+      context: { region: "eu", x: false }
+  expected_sent:
+    - id: a
+      user: "user:anne"
+      relation: viewer
+      object: "document:1"
+      context: { region: "eu", x: null }
+      for: [a]
+    - id: b
+      user: "user:anne"
+      relation: viewer
+      object: "document:1"
+      context: { region: "eu", x: false }
+      for: [b]
+
 - name: does not merge no context and an empty context
   dsl: |
     model

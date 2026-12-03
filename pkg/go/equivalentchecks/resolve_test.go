@@ -529,6 +529,10 @@ func TestSeveralAliasTrees(t *testing.T) {
 		{"alias of a broken chain", "user:anne", "via_stale", ""},
 		{"broken chain", "user:anne", "stale", ""},
 		{"userset on a broken chain", "document:1#stale", "member", "owner"},
+		// The walk gives editor [0, 2), owner [2, 6), writer [3, 5) and admin [5, 6), so in
+		// these two the relation checked starts where the userset's range ends.
+		{"userset on a branch that ends where the check starts", "document:1#writer", "admin", "owner"},
+		{"userset in the tree just before", "document:1#editor", "owner", "owner"},
 	}
 
 	aliases := newAliases(t, aliasTreesModel)

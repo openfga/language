@@ -15,6 +15,7 @@
 #     -> prints the next semantic version after <base-version> for the given
 #        bump type (pre-release/build metadata on <base-version> is dropped).
 #        Used by the workflow_dispatch path to force a Release-As version.
+#        exits 1 if <base-version> isn't MAJOR.MINOR.PATCH (e.g. empty or "null")
 set -euo pipefail
 
 cmd="${1:-}"
@@ -66,6 +67,12 @@ case "$cmd" in
   next-version)
     base="$1"
     bump="$2"
+
+    # Without this, a missing manifest entry ("null" from jq) would give "null..1".
+    if [[ ! "$base" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([-+].*)?$ ]]; then
+      echo "next-version: '${base}' isn't a MAJOR.MINOR.PATCH version" >&2
+      exit 1
+    fi
 
     # Strip a leading "v" and any pre-release / build metadata.
     base="${base#v}"

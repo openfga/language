@@ -128,12 +128,17 @@ jobs:
             fi
 
             for component in "${components[@]}"; do
-              current="$(jq -r --arg c "${component}" '.[$c]' .release-please-manifest.json)"
+              current="$(jq -r --arg c "${component}" '.[$c] // empty' .release-please-manifest.json)"
               case "${BUMP_TYPE}" in
                 explicit)
                   newver="${RELEASE_VERSION}"
                   ;;
                 patch|minor|major)
+                  # A package gets its manifest entry with its first release.
+                  if [[ -z "${current}" ]]; then
+                    echo "::error::${component} has no released version in .release-please-manifest.json, so it can't get a ${BUMP_TYPE} bump. Use auto or explicit for its first release."
+                    exit 1
+                  fi
                   newver="$("${PARSE}" next-version "${current}" "${BUMP_TYPE}")"
                   ;;
                 *)

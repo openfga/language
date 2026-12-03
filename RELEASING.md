@@ -12,7 +12,7 @@ Releases are automated with [release-please](https://github.com/googleapis/relea
 
 ## First release of a new package
 
-A new package goes in `release-please-config.json` with an `initial-version`, but not in `.release-please-manifest.json`: its first release PR adds it there. A manifest entry without a matching tag would make the next run push a baseline tag at `main`, which starts the package's release workflow. For the first release, use `auto` or `explicit`; `patch`, `minor` and `major` need a version in the manifest.
+A new package goes in `release-please-config.json` with an `initial-version`, but not in `.release-please-manifest.json`: its first release PR adds it there. A manifest entry without a matching tag would make the next run push a baseline tag at `main`, which starts the package's release workflow. For the first release, use `auto` or `explicit`: `patch`, `minor` and `major` need a version in the manifest, and the run fails without one.
 
 ## The equivalentchecks Go module
 

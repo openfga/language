@@ -1,14 +1,9 @@
 package equivalentchecks
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 )
-
-var errNoModel = errors.New("equivalentchecks: the authorization model is null")
 
 // Aliases knows where every relation of an authorization model ends after following its
 // aliases. Make it once per model with NewAliases and keep it: Resolve only reads it, so
@@ -24,75 +19,23 @@ type Aliases struct {
 //
 // It reads only type_definitions[].type and type_definitions[].relations, where each
 // relation is a userset with this, computedUserset, tupleToUserset, union, intersection
-// or difference. Other fields are ignored, and a key set to null counts as absent. If a
-// type is defined twice, the last definition is used. It returns an error if modelJSON
+// or difference. Keys must match exactly, so "Type" isn't type. Other keys are ignored,
+// a key set to null counts as absent, and a key that appears twice keeps its last value.
+// If a type is defined twice, the last definition is used. It returns an error if modelJSON
 // isn't a JSON object, if a type definition has no type, or if a field it reads has the
 // wrong JSON type.
 func NewAliases(modelJSON []byte) (*Aliases, error) {
-	var model *authorizationModel
-	if err := json.Unmarshal(modelJSON, &model); err != nil {
-		return nil, fmt.Errorf("equivalentchecks: can't read the authorization model: %w", err)
+	definitions, err := readTypeDefinitions(modelJSON)
+	if err != nil {
+		return nil, err
 	}
 
-	if model == nil {
-		return nil, errNoModel
-	}
-
-	types := make(map[string]map[string]*resolvedRelation, len(model.TypeDefinitions))
-
-	for i, typeDefinition := range model.TypeDefinitions {
-		// Missing, null and "" all read as "". No valid model has such a type.
-		if typeDefinition.Type == "" {
-			return nil, fmt.Errorf("equivalentchecks: type_definitions[%d] has no type", i)
-		}
-
-		types[typeDefinition.Type] = resolveAliases(typeDefinition.Relations)
+	types := make(map[string]map[string]*resolvedRelation, len(definitions))
+	for _, definition := range definitions {
+		types[definition.name] = resolveAliases(definition.aliasTargets)
 	}
 
 	return &Aliases{types: types}, nil
-}
-
-// authorizationModel is the part of a model NewAliases reads.
-type authorizationModel struct {
-	TypeDefinitions []struct {
-		Type      string              `json:"type"`
-		Relations map[string]*userset `json:"relations"`
-	} `json:"type_definitions"`
-}
-
-// userset is the part of a relation's definition that tells an alias apart. A field is
-// nil when its key is absent or null.
-type userset struct {
-	This            *json.RawMessage `json:"this"`
-	ComputedUserset *objectRelation  `json:"computedUserset"`
-	TupleToUserset  *json.RawMessage `json:"tupleToUserset"`
-	Union           *json.RawMessage `json:"union"`
-	Intersection    *json.RawMessage `json:"intersection"`
-	Difference      *json.RawMessage `json:"difference"`
-}
-
-type objectRelation struct {
-	Object   string `json:"object"`
-	Relation string `json:"relation"`
-}
-
-// aliasTarget returns the relation an alias points to, or false if the userset isn't a
-// lone computedUserset on the same object. A union with one child isn't an alias.
-func (u *userset) aliasTarget() (string, bool) {
-	if u == nil || u.ComputedUserset == nil {
-		return "", false
-	}
-
-	if u.This != nil || u.TupleToUserset != nil || u.Union != nil || u.Intersection != nil || u.Difference != nil {
-		return "", false
-	}
-
-	target := u.ComputedUserset
-	if target.Object != "" || target.Relation == "" {
-		return "", false
-	}
-
-	return target.Relation, true
 }
 
 // resolvedRelation is where a relation ends after following its aliases.
@@ -133,9 +76,9 @@ func (r *resolvedRelation) passesThrough(other *resolvedRelation) bool {
 //
 // Each relation is visited at most twice and nothing recurses, so a long chain can't make
 // this slow or run out of stack.
-func resolveAliases(relations map[string]*userset) map[string]*resolvedRelation {
+func resolveAliases(aliasTargets map[string]string) map[string]*resolvedRelation {
 	// Sorted, so map order can't change the numbering.
-	names := slices.Sorted(maps.Keys(relations))
+	names := slices.Sorted(maps.Keys(aliasTargets))
 
 	resolved := make(map[string]*resolvedRelation, len(names))
 	aliasedBy := map[string][]string{}
@@ -144,7 +87,7 @@ func resolveAliases(relations map[string]*userset) map[string]*resolvedRelation 
 	for _, name := range names {
 		resolved[name] = nil
 
-		if target, ok := relations[name].aliasTarget(); ok {
+		if target := aliasTargets[name]; target != "" {
 			aliasedBy[target] = append(aliasedBy[target], name)
 		} else {
 			finals = append(finals, name)

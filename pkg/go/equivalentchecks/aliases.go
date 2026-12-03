@@ -103,15 +103,16 @@ func (u *userset) aliasTarget() (string, bool) {
 // So the relations under a relation, and only those, have a start in its [start, end).
 //
 // For example, with define owner: [user], define writer: owner, define admin: owner and
-// define member: writer, the walk gives:
+// define member: writer, the walk gives the numbers below. It takes the aliases of a
+// relation in reverse name order, so writer comes before admin.
 //
 //	owner          [0, 4)
-//	    admin      [1, 2)
-//	    writer     [2, 4)
-//	        member [3, 4)
+//	    writer     [1, 3)
+//	        member [2, 3)
+//	    admin      [3, 4)
 //
-// Following member's aliases reaches writer, because 2 <= 3 < 4, and owner, because
-// 0 <= 3 < 4. It doesn't reach admin, because 3 isn't in [1, 2).
+// Following member's aliases reaches writer, because 1 <= 2 < 3, and owner, because
+// 0 <= 2 < 4. It doesn't reach admin, because 2 isn't in [3, 4).
 type resolvedRelation struct {
 	final      string
 	start, end int

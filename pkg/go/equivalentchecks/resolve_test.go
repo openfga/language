@@ -776,6 +776,10 @@ func TestNewAliasesRejectsInvalidModels(t *testing.T) {
 		"two values":                 `{} {}`,
 		"type_definitions object":    `{"type_definitions": {}}`,
 		"a type that isn't a string": `{"type_definitions": [{"type": 1}]}`,
+		"no type":                    `{"type_definitions": [{"relations": {"viewer": {"this": {}}}}]}`,
+		"an empty type":              `{"type_definitions": [{"type": ""}]}`,
+		"a null type":                `{"type_definitions": [{"type": null}]}`,
+		"a null type definition":     `{"type_definitions": [null]}`,
 		"relations list":             `{"type_definitions": [{"type": "document", "relations": []}]}`,
 		"a computedUserset string":   `{"type_definitions": [{"type": "document", "relations": {"a": {"computedUserset": "b"}}}]}`,
 	}
@@ -789,6 +793,15 @@ func TestNewAliasesRejectsInvalidModels(t *testing.T) {
 				t.Fatalf("got %v and error %v, want an error", aliases, err)
 			}
 		})
+	}
+}
+
+func TestNewAliasesNamesTheTypeDefinitionWithoutAType(t *testing.T) {
+	t.Parallel()
+
+	_, err := equivalentchecks.NewAliases([]byte(`{"type_definitions": [{"type": "user"}, {"relations": {}}]}`))
+	if err == nil || !strings.Contains(err.Error(), "type_definitions[1] has no type") {
+		t.Fatalf("got error %v, want one naming type_definitions[1]", err)
 	}
 }
 

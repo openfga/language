@@ -26,7 +26,8 @@ type Aliases struct {
 // relation is a userset with this, computedUserset, tupleToUserset, union, intersection
 // or difference. Other fields are ignored, and a key set to null counts as absent. If a
 // type is defined twice, the last definition is used. It returns an error if modelJSON
-// isn't a JSON object, or if a field it reads has the wrong JSON type.
+// isn't a JSON object, if a type definition has no type, or if a field it reads has the
+// wrong JSON type.
 func NewAliases(modelJSON []byte) (*Aliases, error) {
 	var model *authorizationModel
 	if err := json.Unmarshal(modelJSON, &model); err != nil {
@@ -38,7 +39,13 @@ func NewAliases(modelJSON []byte) (*Aliases, error) {
 	}
 
 	types := make(map[string]map[string]*resolvedRelation, len(model.TypeDefinitions))
-	for _, typeDefinition := range model.TypeDefinitions {
+
+	for i, typeDefinition := range model.TypeDefinitions {
+		// Missing, null and "" all read as "". No valid model has such a type.
+		if typeDefinition.Type == "" {
+			return nil, fmt.Errorf("equivalentchecks: type_definitions[%d] has no type", i)
+		}
+
 		types[typeDefinition.Type] = resolveAliases(typeDefinition.Relations)
 	}
 

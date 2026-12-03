@@ -82,11 +82,7 @@ const createTupleUsersetRequireDirectError = (props: BaseProps) => {
       message: `\`${symbol}\` relation used inside from allows only direct relation.`,
       lines,
       lineIndex,
-      customResolver: (wordIdx, rawLine, value) => {
-        const clauseStartsAt = rawLine.indexOf("from") + "from".length;
-        wordIdx = clauseStartsAt + rawLine.slice(clauseStartsAt).indexOf(value);
-        return wordIdx;
-      },
+      customResolver: (wordIdx, rawLine, value) => fromClauseOperandIndex(rawLine, value) ?? wordIdx,
       metadata: { symbol, errorType: ValidationError.TuplesetNotDirect, file, module, typeName: type, relation },
     }),
   );
@@ -212,12 +208,8 @@ const createInvalidTypeError = (props: BaseProps, typeName: string) => {
       lines,
       lineIndex,
       metadata: { symbol, errorType: ValidationError.InvalidType, typeName: typeName, file, module, relation },
-      customResolver: (wordIndex: number, rawLine: string, symbol: string): number => {
-        // Split line at definition as InvalidType should mark the value, not the key
-        const re = new RegExp("\\b" + symbol + "\\b");
-        const splitLine = rawLine.split(":");
-        return splitLine[0].length + splitLine[1].search(re) + 1;
-      },
+      // InvalidType should mark the value, not the key
+      customResolver: (wordIdx, rawLine, value) => restrictionIndex(rawLine, value) ?? wordIdx,
     }),
   );
 };
@@ -432,6 +424,99 @@ function createMultipleModuleInSingleFileError(props: BaseProps, file: string, m
   );
 }
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Finds symbol as the operand of a `from` clause. The `from` keyword stands on its own, after the start of the
+// line or a space, tab or form feed, so a `from` inside a name such as `from_parent` is not taken for it, and the
+// operand is the whole name after it.
+export const fromClauseOperandIndex = (rawLine: string, symbol: string): number | undefined => {
+  const match = new RegExp(`((?:^|[ \\t\\f])from[ \\t\\f]+)${escapeRegExp(symbol)}(?![A-Za-z0-9_./-])`).exec(rawLine);
+  return match ? match.index + match[1].length : undefined;
+};
+
+// Whether char can be part of a name: IDENTIFIER allows letters, digits, `_` and `-`, and EXTENDED_IDENTIFIER adds `.`
+// and `/` (OpenFGALexer.g4). Go's utils.IsNameByte uses the same set.
+const isNameChar = (char: string | undefined): boolean => char !== undefined && /[A-Za-z0-9_./-]/.test(char);
+
+// Whether char separates tokens within a DSL line: a space, tab or form feed, as the lexer's WHITESPACE allows.
+const isInlineSpace = (char: string | undefined): boolean => char === " " || char === "\t" || char === "\f";
+
+// Returns where symbol starts on rawLine, preferring a match that is not part of a longer name, so `view` is found on
+// its own rather than inside `viewer` or `can-view`. With no such match it falls back to the first occurrence anywhere,
+// and to 0 when symbol is absent. A symbol that does not begin and end with a name character, such as `user:*`, is
+// looked up as a plain substring. Go's wordIndex does the same.
+const wordIndex = (rawLine: string, symbol: string): number => {
+  if (!symbol) {
+    return 0;
+  }
+
+  if (isNameChar(symbol[0]) && isNameChar(symbol[symbol.length - 1])) {
+    for (let pos = rawLine.indexOf(symbol); pos >= 0; pos = rawLine.indexOf(symbol, pos + 1)) {
+      if (!isNameChar(rawLine[pos - 1]) && !isNameChar(rawLine[pos + symbol.length])) {
+        return pos;
+      }
+    }
+  }
+
+  return Math.max(rawLine.indexOf(symbol), 0);
+};
+
+// Returns where words end on rawLine when they start at start, each separated from the next by at least one space, tab
+// or form feed, or undefined when they do not match there. As in wordIndex, the match is not part of a longer name.
+const wordsEnd = (rawLine: string, start: number, words: string[]): number | undefined => {
+  const first = words[0];
+  const last = words[words.length - 1];
+  if (isNameChar(first[0]) && isNameChar(rawLine[start - 1])) {
+    return undefined;
+  }
+
+  let end = start + first.length;
+  for (const word of words.slice(1)) {
+    let gap = end;
+    while (isInlineSpace(rawLine[gap])) {
+      gap++;
+    }
+
+    if (gap === end || !rawLine.startsWith(word, gap)) {
+      return undefined;
+    }
+
+    end = gap + word.length;
+  }
+
+  if (isNameChar(last[last.length - 1]) && isNameChar(rawLine[end])) {
+    return undefined;
+  }
+
+  return end;
+};
+
+// Locates symbol on rawLine. A symbol of several words, such as `owner from parent`, is written with single spaces but
+// may be separated by any run of spaces, tabs or form feeds in the source, so its words are matched across such runs
+// and it spans them as written. Any other symbol, or one whose words are not on the line, is located by wordIndex.
+// Go's symbolColumn does the same.
+export const symbolColumn = (rawLine: string, symbol: string): { start: number; end: number } => {
+  const words = symbol.split(" ").filter((word) => word);
+  if (words.length > 1) {
+    for (let start = rawLine.indexOf(words[0]); start >= 0; start = rawLine.indexOf(words[0], start + 1)) {
+      const end = wordsEnd(rawLine, start, words);
+      if (end !== undefined) {
+        return { start, end };
+      }
+    }
+  }
+
+  const start = wordIndex(rawLine, symbol);
+  return { start, end: start + symbol.length };
+};
+
+// Finds a type restriction's symbol after the relation's `:`, so it marks the restriction rather than a relation key
+// sharing its name. Returns undefined for a line with no `:`. Go's atRestriction does the same.
+export const restrictionIndex = (rawLine: string, symbol: string): number | undefined => {
+  const colon = rawLine.indexOf(":");
+  return colon < 0 ? undefined : colon + 1 + wordIndex(rawLine.slice(colon + 1), symbol);
+};
+
 function constructValidationError(props: ValidationErrorProps): ModelValidationSingleError {
   const { message, lines, lineIndex, customResolver, metadata } = props;
 
@@ -451,20 +536,17 @@ function constructValidationError(props: ValidationErrorProps): ModelValidationS
 
   if (lines?.length && lineIndex != undefined && lineIndex >= 0) {
     const rawLine = lines[lineIndex];
+    const symbol = metadata.symbol || "";
 
-    const re = new RegExp("\\b" + metadata.symbol + "\\b");
-    let wordIdx = rawLine?.search(re);
-
-    if (isNaN(wordIdx) || wordIdx === -1) {
-      wordIdx = 0;
-    }
+    let column = symbolColumn(rawLine ?? "", symbol);
 
     if (typeof customResolver === "function") {
-      wordIdx = customResolver(wordIdx, rawLine, metadata.symbol);
+      const start = customResolver(column.start, rawLine, symbol);
+      column = { start, end: start + symbol.length };
     }
 
     errorProps.line = { start: lineIndex, end: lineIndex };
-    errorProps.column = { start: wordIdx, end: wordIdx + (metadata.symbol?.length || 0) };
+    errorProps.column = column;
   }
 
   return new ModelValidationSingleError(errorProps, errorMetadata);

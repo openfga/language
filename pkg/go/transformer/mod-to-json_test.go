@@ -57,3 +57,30 @@ func TestModFileToJSONTransformer(t *testing.T) {
 		})
 	}
 }
+
+func TestModFileContentsKeepPlusSign(t *testing.T) {
+	t.Parallel()
+
+	modFile, err := transformer.TransformModFile(`schema: "1.2"
+contents:
+  - core+ext.fga
+  - team+a/wiki.fga
+  - "plus%2Bencoded.fga"
+  - "space%20encoded.fga"
+`)
+	require.NoError(t, err)
+
+	actual := []string{}
+	for _, file := range modFile.Contents.Value {
+		actual = append(actual, file.Value)
+	}
+
+	// A `+` is a regular character in a file path, only percent-encoded
+	// sequences are decoded.
+	assert.Equal(t, []string{
+		"core+ext.fga",
+		"team+a/wiki.fga",
+		"plus+encoded.fga",
+		"space encoded.fga",
+	}, actual)
+}

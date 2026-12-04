@@ -487,6 +487,23 @@ describe("Aliases.resolve", () => {
       expect(calls).toBe(0);
     });
 
+    it.each<[string, () => object]>([
+      ["an object", () => ({})],
+      ["an object without a prototype", () => Object.create(null)],
+    ])("does not merge %s with a Symbol.toStringTag getter, and never calls it", (_, build) => {
+      const tagged = () =>
+        Object.defineProperty(build(), Symbol.toStringTag, {
+          get: () => {
+            calls++;
+            return "Object";
+          },
+        });
+      const checks = [check("a", { context: { x: tagged() } }), check("b", { context: { x: tagged() } })];
+
+      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
+      expect(calls).toBe(0);
+    });
+
     it("does not merge a getter with the value it returns", () => {
       const checks = [check("a", { context: withGetter({}, "x", 1) }), check("b", { context: { x: 1 } })];
 

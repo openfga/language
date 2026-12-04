@@ -46,12 +46,13 @@ const json = JSON as { isRawJSON?: (value: unknown) => boolean };
 
 // JSON.stringify sends the primitive inside a boxed Boolean, Number or String, and the text of a
 // JSON.rawJSON value, whatever their prototype. Object.prototype.toString shows the boxed ones
-// unless a Symbol.toStringTag hides them. A boxed BigInt can only be found by a check that throws,
-// too slow for every object, but JSON.stringify throws on it anyway.
+// unless a Symbol.toStringTag hides them. It reads that tag, which could run a getter, so an object
+// with one is rejected first. A boxed BigInt can only be found by a check that throws, too slow for
+// every object, but JSON.stringify throws on it anyway.
 function sendsItsSlot(value: object): boolean {
   return (
-    Object.prototype.toString.call(value) !== "[object Object]" ||
     Symbol.toStringTag in value ||
+    Object.prototype.toString.call(value) !== "[object Object]" ||
     (typeof json.isRawJSON === "function" && json.isRawJSON(value))
   );
 }

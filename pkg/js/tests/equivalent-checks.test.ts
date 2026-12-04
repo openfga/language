@@ -39,6 +39,20 @@ function nested(depth: number): object {
   return value as object;
 }
 
+// count numbers, 0 to count - 1.
+function numbers(count: number): number[] {
+  return Array.from({ length: count }, (_, index) => index);
+}
+
+// An object with `keys` members, k0 to k(keys - 1), all 0.
+function wideObject(keys: number): Record<string, number> {
+  const value: Record<string, number> = {};
+  for (let index = 0; index < keys; index++) {
+    value[`k${index}`] = 0;
+  }
+  return value;
+}
+
 // A tree-shaped context holding `count` values: itself, a list, and count - 2 numbers in the list.
 function withValues(count: number): object {
   return { k: Array.from({ length: count - 2 }, (_, index) => index) };
@@ -292,6 +306,43 @@ describe("Aliases.resolve", () => {
       ];
 
       expect(resolve(checks)).toEqual(["merged-1 viewer a,b", "c viewer c", "d viewer d"]);
+    });
+
+    // An object or list with more members than the values left is rejected before its keys are
+    // sorted or its members read. That must reject exactly what counting value by value would.
+    it.each<[string, (total: number) => object]>([
+      ["one wide object", (total) => wideObject(total - 1)],
+      ["one wide list", (total) => withValues(total)],
+      ["a list, then a wide object", (total) => ({ a: numbers(50000), z: wideObject(total - 50003) })],
+      ["a list that fills the limit, then one more value", (total) => ({ a: numbers(total - 3), b: 1 })],
+    ])("compares %s of 100,000 values, but not 100,001", (_, build) => {
+      const checks = [
+        check("a", { context: build(100000) }),
+        check("b", { context: build(100000) }),
+        check("c", { context: build(100001) }),
+        check("d", { context: build(100001) }),
+      ];
+
+      expect(resolve(checks)).toEqual(["merged-1 viewer a,b", "c viewer c", "d viewer d"]);
+    });
+
+    it("rejects an object with more keys than values left without reading its members", () => {
+      const keys = 150000;
+      let reads = 0;
+      const context = () =>
+        new Proxy(wideObject(keys), {
+          getOwnPropertyDescriptor(target, key) {
+            reads++;
+            return Reflect.getOwnPropertyDescriptor(target, key);
+          },
+        });
+
+      expect(resolve([check("a", { context: context() }), check("b", { context: context() })])).toEqual([
+        "a viewer a",
+        "b viewer b",
+      ]);
+      // Object.keys reads each key's descriptor once. Reading members too would add 100,000.
+      expect(reads).toBeLessThan(2 * (keys + 1000));
     });
 
     it("counts the values of each context on its own", () => {

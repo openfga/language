@@ -111,6 +111,18 @@ beforeEach(() => {
   calls = 0;
 });
 
+// Gives target a property whose getter counts its calls and throws.
+function throwingGetter<T extends object>(target: T, key: string): T {
+  return Object.defineProperty(target, key, {
+    get: () => {
+      calls++;
+      throw new Error("boom");
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}
+
 // Gives target a property whose getter counts its calls.
 function withGetter<T extends object>(target: T, key: string, value: unknown): T {
   return Object.defineProperty(target, key, {
@@ -398,6 +410,27 @@ describe("Aliases.resolve", () => {
       ["as a setter", () => ({ context: Object.defineProperty({}, "x", { set: () => calls++, enumerable: true }) })],
     ])("does not merge a value with a getter %s, and never calls it", (_, fields) => {
       const checks = [check("a", fields()), check("b", fields()), check("c"), check("d")];
+
+      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b", "merged-1 viewer c,d"]);
+      expect(calls).toBe(0);
+    });
+
+    // A getter could throw, which would fail the whole batch, or return something else when the
+    // check is sent.
+    it("sends as is a check whose contextualTuples field is a getter, and never calls it", () => {
+      const checks = [throwingGetter(check("a"), "contextualTuples"), check("b"), check("c")];
+
+      expect(resolve(checks)).toEqual(["a can_view a (as is)", "merged-1 viewer b,c"]);
+      expect(calls).toBe(0);
+    });
+
+    it("does not merge a check whose context field is a getter, and never calls it", () => {
+      const checks = [
+        throwingGetter(check("a"), "context"),
+        throwingGetter(check("b"), "context"),
+        check("c"),
+        check("d"),
+      ];
 
       expect(resolve(checks)).toEqual(["a viewer a", "b viewer b", "merged-1 viewer c,d"]);
       expect(calls).toBe(0);

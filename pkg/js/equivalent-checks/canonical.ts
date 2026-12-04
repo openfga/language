@@ -30,7 +30,7 @@ class CantCompare extends Error {}
  */
 export function comparisonKey(check: Check): string | undefined {
   try {
-    return JSON.stringify([contextKey(check.context), contextualTuplesKey(check.contextualTuples)]);
+    return JSON.stringify([contextKey(data(check, "context")), contextualTuplesKey(data(check, "contextualTuples"))]);
   } catch {
     // A value that can't be compared, or a proxy that threw while it was read.
     return undefined;

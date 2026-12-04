@@ -23,14 +23,15 @@ const absent = "-"
 // same values for them, or false if the context can't be compared exactly.
 //
 // A context is compared by its JSON encoding, since that's what the SDK sends. Only plain
-// JSON values can be compared (see plainJSON), and encoding them fails only for NaN and
-// infinities.
+// JSON values, maxValues at most, can be compared (see plainJSON), and encoding them
+// fails only for NaN and infinities.
 func contextKey(context any) (string, bool) {
 	if context == nil {
 		return absent, true
 	}
 
-	if !plainJSON(reflect.ValueOf(context), 0) {
+	var walk plainWalk
+	if !walk.plainJSON(reflect.ValueOf(context), 0) {
 		return "", false
 	}
 

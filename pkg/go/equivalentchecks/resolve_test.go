@@ -175,6 +175,73 @@ func TestNestingUpTo100IsCompared(t *testing.T) {
 	requireEqual(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}, groups)
 }
 
+// contextWithValues returns a tree-shaped context with exactly count values (at least 2):
+// the context, a list, objects with one member each, and a last member if count is odd.
+func contextWithValues(count int) map[string]any {
+	objects := (count - 2) / 2
+
+	list := make([]any, 0, objects)
+	for i := range objects {
+		list = append(list, map[string]any{"a": i})
+	}
+
+	context := map[string]any{"x": list}
+	if count%2 == 1 {
+		context["y"] = true
+	}
+
+	return context
+}
+
+func TestAContextWithUpTo100000ValuesIsCompared(t *testing.T) {
+	t.Parallel()
+
+	aliases := newAliases(t, documentModel)
+	merged := []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}
+	separate := []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}
+
+	for _, test := range []struct {
+		values int
+		want   []equivalentchecks.Group
+	}{{100_000, merged}, {100_001, separate}} {
+		context := contextWithValues(test.values)
+
+		requireEqual(t, test.want, aliases.Resolve([]equivalentchecks.Check{check("a", context), check("b", context)}))
+		requireEqual(t, test.want, aliases.Resolve([]equivalentchecks.Check{
+			checkWithConditionContext("a", context),
+			checkWithConditionContext("b", context),
+		}))
+	}
+}
+
+// TestAContextThatExpandsExponentiallyIsNotCompared would take years without the cap on
+// values: the context is 50 Go slices, but 2^50 values in JSON.
+func TestAContextThatExpandsExponentiallyIsNotCompared(t *testing.T) {
+	t.Parallel()
+
+	var value any = true
+	for range 50 {
+		value = []any{value, value}
+	}
+
+	context := map[string]any{"x": value}
+	aliases := newAliases(t, documentModel)
+	want := []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1), group("merged-1", "viewer", 2, 3)}
+
+	requireEqual(t, want, aliases.Resolve([]equivalentchecks.Check{
+		check("a", context),
+		check("b", context),
+		check("c", nil),
+		check("d", nil),
+	}))
+	requireEqual(t, want, aliases.Resolve([]equivalentchecks.Check{
+		checkWithConditionContext("a", context),
+		checkWithConditionContext("b", context),
+		checkWithConditionContext("c", nil),
+		checkWithConditionContext("d", nil),
+	}))
+}
+
 func TestAValueThatCantBeComparedDoesNotStopOtherChecksMerging(t *testing.T) {
 	t.Parallel()
 

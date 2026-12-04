@@ -21,7 +21,8 @@ type Check struct {
 	// compared: nil, bools, numbers, json.Number, strings in valid UTF-8, and slices,
 	// arrays, maps and pointers holding these. A check whose context holds anything else,
 	// like a struct, time.Time, []byte, json.RawMessage or a type with a MarshalJSON or
-	// MarshalText method, isn't merged.
+	// MarshalText method, isn't merged. Nor is a context with more than 100,000 values in
+	// all, counting the context itself and every member and list element at any depth.
 	Context any
 
 	// ContextualTuples is nil for no contextual tuples. A non-nil empty slice is an empty

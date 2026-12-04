@@ -19,7 +19,8 @@
 // Only plain JSON values can be compared: maps with string keys, slices, arrays, numbers,
 // bools, nil and strings in valid UTF-8. A context holding anything else, like a struct,
 // time.Time, []byte (which encodes as base64), json.RawMessage or a type with its own
-// MarshalJSON, is not merged.
+// MarshalJSON, is not merged. Nor is a context with more than 100,000 values, so a value
+// that shares parts with itself can't make comparing it take longer than sending it.
 //
 // Every group is sent with its final relation, a group of one too. These checks are sent
 // exactly as written, with the caller's relation, and are never merged:

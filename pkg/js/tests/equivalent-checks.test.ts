@@ -171,6 +171,10 @@ describe("Aliases.resolve", () => {
         Object.assign(withObjectPrototype(new Boolean(true)), { [Symbol.toStringTag]: "Object" }),
       ],
       ...rawJSONValues(),
+      // JSON.stringify can't send a BigInt, boxed or not.
+      ["a boxed BigInt without a prototype", Object.setPrototypeOf(Object(BigInt(1)), null)],
+      ["a boxed BigInt with Object.prototype", withObjectPrototype(Object(BigInt(1)))],
+      ["a boxed BigInt with keys", Object.assign(Object.setPrototypeOf(Object(BigInt(1)), null), { a: 1 })],
       ["a BigInt", BigInt(1)],
       ["NaN", NaN],
       ["Infinity", Infinity],
@@ -377,6 +381,12 @@ describe("Aliases.resolve", () => {
       expect(resolve(checks)).toEqual(["merged-1 viewer a,b"]);
     });
 
+    it("merges empty objects, with or without a prototype", () => {
+      const checks = [check("a", { context: { x: {} } }), check("b", { context: { x: Object.create(null) } })];
+
+      expect(resolve(checks)).toEqual(["merged-1 viewer a,b"]);
+    });
+
     it("merges an object without a prototype", () => {
       const checks = [
         check("a", { context: Object.assign(Object.create(null), { x: 1 }) }),
@@ -520,6 +530,21 @@ describe("Aliases.resolve", () => {
       expect(calls).toBe(0);
     });
 
+    // JSON.stringify would call it to unbox the number.
+    it("does not merge a boxed Number with Object.prototype, and never calls its Symbol.toPrimitive", () => {
+      const boxed = () =>
+        Object.assign(withObjectPrototype(new Number(1)), {
+          [Symbol.toPrimitive]: () => {
+            calls++;
+            return 5;
+          },
+        });
+      const checks = [check("a", { context: { x: boxed() } }), check("b", { context: { x: boxed() } })];
+
+      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
+      expect(calls).toBe(0);
+    });
+
     it("does not merge a getter with the value it returns", () => {
       const checks = [check("a", { context: withGetter({}, "x", 1) }), check("b", { context: { x: 1 } })];
 
@@ -552,6 +577,10 @@ describe("Aliases.resolve", () => {
       ],
       ["a condition with toJSON", () => [{ ...TUPLE, condition: { name: "c", toJSON: () => ({ name: "c" }) } }]],
       ["a condition that is a class instance", () => [{ ...TUPLE, condition: new ConditionClass() }]],
+      [
+        "a condition that is a boxed BigInt without a prototype",
+        () => [{ ...TUPLE, condition: Object.assign(Object.setPrototypeOf(Object(BigInt(1)), null), { name: "c" }) }],
+      ],
       [
         "a condition that is a boxed String with Object.prototype",
         () => [{ ...TUPLE, condition: Object.assign(withObjectPrototype(new String("c")), { name: "c" }) }],

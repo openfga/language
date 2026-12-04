@@ -35,7 +35,8 @@ export function isPlainObject(value: unknown): value is Readonly<Record<string, 
     (prototype === Object.prototype || prototype === null) &&
     !hasToJSON(value) &&
     !sendsItsSlot(value) &&
-    !mightBeRawJSON(value, prototype)
+    !mightBeRawJSON(value, prototype) &&
+    !isBoxedBigInt(value)
   );
 }
 
@@ -48,9 +49,7 @@ export function isPlainList(value: unknown): value is readonly unknown[] {
 
 // JSON.stringify sends the primitive inside a boxed Boolean, Number or String, whatever its
 // prototype. Object.prototype.toString shows the boxed ones unless a Symbol.toStringTag hides them.
-// It reads that tag, which could run a getter, so an object with one is rejected first. A boxed
-// BigInt can only be found by a check that throws, too slow for every object, but JSON.stringify
-// throws on it anyway.
+// It reads that tag, which could run a getter, so an object with one is rejected first.
 function sendsItsSlot(value: object): boolean {
   return Symbol.toStringTag in value || Object.prototype.toString.call(value) !== "[object Object]";
 }
@@ -60,6 +59,20 @@ function sendsItsSlot(value: object): boolean {
 // rejects a few ordinary objects without a prototype, which is safe.
 function mightBeRawJSON(value: object, prototype: object | null): boolean {
   return prototype === null && Object.getOwnPropertyDescriptor(value, "rawJSON") !== undefined;
+}
+
+// JSON.stringify can't send a BigInt, even boxed, and a boxed BigInt with its prototype changed
+// looks like any other object: Object.prototype.toString doesn't show it, and BigInt is newer than
+// ES2015. Serializing the object with an empty list of keys to send throws only for a boxed BigInt,
+// and reads no member, so it runs no getter. It must come after the other checks: for a boxed
+// Number, String or Boolean it would call valueOf or toString.
+function isBoxedBigInt(value: object): boolean {
+  try {
+    JSON.stringify(value, []);
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 // JSON.stringify sends what toJSON returns. It reads toJSON through getters and prototypes, so

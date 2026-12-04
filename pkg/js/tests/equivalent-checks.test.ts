@@ -39,6 +39,30 @@ function nested(depth: number): object {
   return value as object;
 }
 
+// A tree-shaped context holding `count` values: itself, a list, and count - 2 numbers in the list.
+function withValues(count: number): object {
+  return { k: Array.from({ length: count - 2 }, (_, index) => index) };
+}
+
+// [v, v], where each v is [v, v] and so on `times` levels down to true: 2^(times + 1) - 2 values
+// that share `times` lists. The lists count the reads of their items in reads.count, and throw
+// after 10 million.
+function sharedLists(times: number, reads: { count: number }): unknown {
+  let value: unknown = true;
+  for (let level = 0; level < times; level++) {
+    value = new Proxy([value, value], {
+      getOwnPropertyDescriptor(target, key) {
+        reads.count++;
+        if (reads.count > 10000000) {
+          throw new Error("read 10 million values");
+        }
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+  }
+  return value;
+}
+
 // Like nested, with lists below the top-level object: { k: [[...[1]...]] }.
 function nestedLists(depth: number): object {
   let value: unknown = 1;
@@ -186,6 +210,92 @@ describe("Aliases.resolve", () => {
 
       expect(resolve(at100)).toEqual(["merged-1 viewer a,b"]);
       expect(resolve(at101)).toEqual(["a viewer a", "b viewer b"]);
+    });
+
+    // Each JSON value counts once: the context itself, and every object member's value and list
+    // item at any depth.
+    it("compares a context holding 100,000 values, but not 100,001", () => {
+      const at100000 = [check("a", { context: withValues(100000) }), check("b", { context: withValues(100000) })];
+      const at100001 = [check("a", { context: withValues(100001) }), check("b", { context: withValues(100001) })];
+
+      expect(resolve(at100000)).toEqual(["merged-1 viewer a,b"]);
+      expect(resolve(at100001)).toEqual(["a viewer a", "b viewer b"]);
+    });
+
+    // Without the limit, walking these would never end. The lists count their reads and give up
+    // after 10 million, so a broken limit fails the test instead of hanging it.
+    it.each<[string, (value: unknown) => Partial<Check>]>([
+      ["a context", (value) => ({ context: { x: value } })],
+      [
+        "a condition context",
+        (value) => ({
+          contextualTuples: [
+            {
+              user: "user:anne",
+              relation: "viewer",
+              object: "document:2",
+              condition: { name: "c", context: { x: value } },
+            },
+          ],
+        }),
+      ],
+    ])("does not merge %s that holds 2^51 values through shared lists, and stops early", (_, fields) => {
+      const reads = { count: 0 };
+      const checks = [
+        check("a", fields(sharedLists(50, reads))),
+        check("b", fields(sharedLists(50, reads))),
+        check("c"),
+        check("d"),
+      ];
+
+      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b", "merged-1 viewer c,d"]);
+      expect(reads.count).toBeLessThan(1000000);
+    });
+
+    // The counts pkg/go/equivalentchecks pins in TestEveryValueCountsOnce. Each context is padded
+    // with a list, which adds itself and its items, to exactly 100,000 values, which merge, and to
+    // 100,001, which can't be compared, so even two equal ones don't merge.
+    it.each<[string, number, () => Record<string, unknown>]>([
+      ["{}", 1, () => ({})],
+      ['{"a": 1}', 2, () => ({ a: 1 })],
+      ['{"a": null, "b": {}}', 3, () => ({ a: null, b: {} })],
+      ['{"a": [1, "x", true]}', 5, () => ({ a: [1, "x", true] })],
+      ['{"a": []}', 2, () => ({ a: [] })],
+      ['{"a": {"b": {}}}', 3, () => ({ a: { b: {} } })],
+      [
+        "the same list under two keys",
+        5,
+        () => {
+          const list = [1];
+          return { a: list, b: list };
+        },
+      ],
+    ])("counts %s as %i", (_, count, build) => {
+      const padded = (total: number) => ({ ...build(), pad: Array.from({ length: total - count - 1 }, (_, i) => i) });
+      const checks = [
+        check("a", { context: padded(100000) }),
+        check("b", { context: padded(100000) }),
+        check("c", { context: padded(100001) }),
+        check("d", { context: padded(100001) }),
+      ];
+
+      expect(resolve(checks)).toEqual(["merged-1 viewer a,b", "c viewer c", "d viewer d"]);
+    });
+
+    it("counts the values of each context on its own", () => {
+      const fields = (): Partial<Check> => ({
+        context: withValues(60000),
+        contextualTuples: [
+          {
+            user: "user:anne",
+            relation: "viewer",
+            object: "document:2",
+            condition: { name: "c", context: withValues(60000) },
+          },
+        ],
+      });
+
+      expect(resolve([check("a", fields()), check("b", fields())])).toEqual(["merged-1 viewer a,b"]);
     });
 
     it("merges an object without a prototype", () => {

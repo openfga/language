@@ -361,6 +361,22 @@ describe("Aliases.resolve", () => {
       expect(resolve([check("a", fields()), check("b", fields())])).toEqual(["merged-1 viewer a,b"]);
     });
 
+    it("does not merge an object without a prototype that has a rawJSON property, like JSON.rawJSON makes", () => {
+      const rawJSONShape = () => ({ x: Object.assign(Object.create(null), { rawJSON: "true" }) });
+      const checks = [check("a", { context: rawJSONShape() }), check("b", { context: rawJSONShape() })];
+
+      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
+    });
+
+    it("merges an ordinary object with a rawJSON property", () => {
+      const checks = [
+        check("a", { context: { x: { rawJSON: "true" } } }),
+        check("b", { context: { x: { rawJSON: "true" } } }),
+      ];
+
+      expect(resolve(checks)).toEqual(["merged-1 viewer a,b"]);
+    });
+
     it("merges an object without a prototype", () => {
       const checks = [
         check("a", { context: Object.assign(Object.create(null), { x: 1 }) }),

@@ -31,7 +31,12 @@ export function isPlainObject(value: unknown): value is Readonly<Record<string, 
   }
 
   const prototype = Object.getPrototypeOf(value);
-  return (prototype === Object.prototype || prototype === null) && !hasToJSON(value) && !sendsItsSlot(value);
+  return (
+    (prototype === Object.prototype || prototype === null) &&
+    !hasToJSON(value) &&
+    !sendsItsSlot(value) &&
+    !mightBeRawJSON(value, prototype)
+  );
 }
 
 /**
@@ -41,20 +46,20 @@ export function isPlainList(value: unknown): value is readonly unknown[] {
   return Array.isArray(value) && Object.getPrototypeOf(value) === Array.prototype && !hasToJSON(value);
 }
 
-// JSON.rawJSON and JSON.isRawJSON are newer than ES2020, and Node 20 doesn't have them.
-const json = JSON as { isRawJSON?: (value: unknown) => boolean };
-
-// JSON.stringify sends the primitive inside a boxed Boolean, Number or String, and the text of a
-// JSON.rawJSON value, whatever their prototype. Object.prototype.toString shows the boxed ones
-// unless a Symbol.toStringTag hides them. It reads that tag, which could run a getter, so an object
-// with one is rejected first. A boxed BigInt can only be found by a check that throws, too slow for
-// every object, but JSON.stringify throws on it anyway.
+// JSON.stringify sends the primitive inside a boxed Boolean, Number or String, whatever its
+// prototype. Object.prototype.toString shows the boxed ones unless a Symbol.toStringTag hides them.
+// It reads that tag, which could run a getter, so an object with one is rejected first. A boxed
+// BigInt can only be found by a check that throws, too slow for every object, but JSON.stringify
+// throws on it anyway.
 function sendsItsSlot(value: object): boolean {
-  return (
-    Symbol.toStringTag in value ||
-    Object.prototype.toString.call(value) !== "[object Object]" ||
-    (typeof json.isRawJSON === "function" && json.isRawJSON(value))
-  );
+  return Symbol.toStringTag in value || Object.prototype.toString.call(value) !== "[object Object]";
+}
+
+// JSON.stringify sends a JSON.rawJSON value as its text. JSON.isRawJSON is newer than ES2015, so
+// reject the shape every such value has: no prototype and an own rawJSON property. That also
+// rejects a few ordinary objects without a prototype, which is safe.
+function mightBeRawJSON(value: object, prototype: object | null): boolean {
+  return prototype === null && Object.getOwnPropertyDescriptor(value, "rawJSON") !== undefined;
 }
 
 // JSON.stringify sends what toJSON returns. It reads toJSON through getters and prototypes, so

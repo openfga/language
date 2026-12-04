@@ -28,12 +28,6 @@
       "package-name": "pkg/go",
       "exclude-paths": ["pkg/go/equivalentchecks"]
     },
-    "pkg/go/equivalentchecks": {
-      "release-type": "go",
-      "component": "pkg/go/equivalentchecks",
-      "package-name": "pkg/go/equivalentchecks",
-      "initial-version": "0.1.0"
-    },
     "pkg/js": {
       "release-type": "node",
       "component": "pkg/js",

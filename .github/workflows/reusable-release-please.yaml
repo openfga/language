@@ -121,8 +121,10 @@ jobs:
 
             components=()
             if [[ "${TARGET_PACKAGE}" == "all" ]]; then
+              # pkg/go gets a marker, so it opens a release PR and this run skips
+              # pkg/go/equivalentchecks (see below). Don't force a version it won't release.
               while read -r c; do components+=("$c"); done \
-                < <(jq -r 'keys[]' .release-please-manifest.json)
+                < <(jq -r 'keys[] | select(. != "pkg/go/equivalentchecks")' .release-please-manifest.json)
             else
               components=("${TARGET_PACKAGE}")
             fi
@@ -175,12 +177,48 @@ jobs:
         # dispatch (target=release): opens the release PR(s).
         # release: push (target=main): updates the merged PR's labels/comment.
         # skip-github-release keeps tagging in the post-release job.
+        if: inputs.target-package != 'pkg/go/equivalentchecks'
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           target-branch: ${{ steps.target.outputs.branch }}
+
+      # release-please names a release PR branch after its component, so the
+      # pkg/go/equivalentchecks branch would be a directory of the pkg/go one, and
+      # git can't have both. So it has its own config, and gets a release PR only
+      # when there's no pkg/go release branch.
+      - name: Check pkg/go/equivalentchecks can get a release PR
+        id: equivalentchecks
+        if: >-
+          inputs.trigger-event == 'workflow_dispatch' &&
+          (inputs.target-package == 'all' || inputs.target-package == 'pkg/go/equivalentchecks')
+        env:
+          TARGET_PACKAGE: ${{ inputs.target-package }}
+        run: |
+          set -euo pipefail
+          blocking="release-please--branches--release--components--pkg/go"
+          if git ls-remote --exit-code --heads origin "refs/heads/${blocking}" >/dev/null; then
+            message="pkg/go/equivalentchecks isn't released in this run: the ${blocking} branch exists, and git can't have it next to the pkg/go/equivalentchecks release branch. Merge or close the pkg/go release PR, then run this workflow for pkg/go/equivalentchecks."
+            if [[ "${TARGET_PACKAGE}" == "all" ]]; then
+              echo "::warning::${message}"
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::${message}"
+            exit 1
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run release-please for pkg/go/equivalentchecks
+        if: steps.equivalentchecks.outputs.run == 'true'
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: release-please-config-equivalentchecks.json
+          manifest-file: .release-please-manifest.json
+          target-branch: release
 
       - name: Retarget release PRs onto main
         if: inputs.trigger-event == 'workflow_dispatch'

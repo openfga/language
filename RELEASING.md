@@ -16,7 +16,9 @@ A new package goes in `release-please-config.json` with an `initial-version`, bu
 
 ## The equivalentchecks Go module
 
-`pkg/go/equivalentchecks` is a Go module of its own, so SDKs can import it without `pkg/go`'s requirements. Its tags are `pkg/go/equivalentchecks/vX.Y.Z`, the form Go needs for a module in a subdirectory. A Go module needs nothing but its tag, so `Release (Go)` runs for these tags too: it tests the tag and publishes the GitHub release. release-please gives each file to the most specific package, and `pkg/go` also lists the directory in `exclude-paths`, so a change there is released only as `pkg/go/equivalentchecks`.
+`pkg/go/equivalentchecks` is a Go module of its own, so SDKs can import it without `pkg/go`'s requirements. Its tags are `pkg/go/equivalentchecks/vX.Y.Z`, the form Go needs for a module in a subdirectory. A Go module needs nothing but its tag, so `Release (Go)` runs for these tags too: it tests the tag and publishes the GitHub release.
+
+It has its own config, `release-please-config-equivalentchecks.json`. release-please names a release PR branch after its component, and git can't have both `release-please--branches--release--components--pkg/go` and `…/pkg/go/equivalentchecks`, so the workflow runs this config after the other one, and only when there's no `pkg/go` release branch. With `all`, a run that opens a `pkg/go` release PR (always the case with a bump other than `auto`) skips `pkg/go/equivalentchecks` with a warning: merge that PR, then run the workflow for `pkg/go/equivalentchecks`. `pkg/go` lists the directory in `exclude-paths`, so a change there is released only as `pkg/go/equivalentchecks`. Keep the settings outside `packages` the same in both configs; `Test release parsing scripts` checks them.
 
 ## Version bumps
 

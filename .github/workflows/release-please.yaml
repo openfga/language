@@ -11,6 +11,7 @@ on:
         options:
           - all
           - pkg/go
+          - pkg/go/equivalentchecks
           - pkg/js
           - pkg/java
       bump-type:

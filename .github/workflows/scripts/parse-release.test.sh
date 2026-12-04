@@ -381,6 +381,37 @@ out=$("$PARSE" changelog-notes "$TMP/PRE.md" "1.5.8-beta")
 assert_eq "partial pre-release prefix falls back" "Release 1.5.8-beta" "$out"
 
 #####################################################################
+# next-version tests
+#####################################################################
+echo
+echo "=== next-version ==="
+
+# 1. Each bump type
+assert_eq "patch bump" "0.2.4" "$("$PARSE" next-version 0.2.3 patch)"
+assert_eq "minor bump" "0.3.0" "$("$PARSE" next-version 0.2.3 minor)"
+assert_eq "major bump" "1.0.0" "$("$PARSE" next-version 0.2.3 major)"
+
+# 2. A leading v, pre-release and build metadata are dropped
+assert_eq "leading v" "1.2.4" "$("$PARSE" next-version v1.2.3 patch)"
+assert_eq "pre-release dropped" "1.5.9" "$("$PARSE" next-version 1.5.8-beta.1 patch)"
+assert_eq "build metadata dropped" "1.1.0" "$("$PARSE" next-version 1.0.0+build.5 minor)"
+
+# 3. Anything that isn't a version fails, so no Release-As like "null..1" is pushed.
+#    "null" is what jq prints for a component that isn't in the manifest yet.
+for base in "null" "" "1.2" "1.2.x" "abc" "1.2.3.4"; do
+  out=$("$PARSE" next-version "$base" patch 2>"$TMP/err")
+  code=$?
+  assert_exit_code "non-version '$base' fails" 1 "$code"
+  assert_eq "non-version '$base' prints no version" "" "$out"
+  assert_contains "non-version '$base' says why" "isn't a MAJOR.MINOR.PATCH version" "$(cat "$TMP/err")"
+done
+
+# 4. An unknown bump type fails with usage
+"$PARSE" next-version 1.2.3 huge >/dev/null 2>&1
+code=$?
+assert_exit_code "unknown bump type fails" 2 "$code"
+
+#####################################################################
 # summary
 #####################################################################
 echo

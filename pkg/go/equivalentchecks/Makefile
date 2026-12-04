@@ -7,8 +7,9 @@ help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
 
 # The linter's version and config are pkg/go's, so both modules are linted the same way.
+# GOBIN makes go install put each tool in GO_BIN, where the recipes below run it.
 $(GO_BIN)/golangci-lint $(GO_BIN)/govulncheck:
-	@$(MAKE) -C .. $@
+	@GOBIN="$(GO_BIN)" $(MAKE) -C .. $@
 
 test: ## Vet and test the module
 	go vet ./...
@@ -16,11 +17,11 @@ test: ## Vet and test the module
 
 lint: $(GO_BIN)/golangci-lint ## Lint the module with pkg/go's config
 	@echo "==> Linting Go source files"
-	@golangci-lint run -v --fix -c ../.golangci.yaml ./...
+	@"$(GO_BIN)/golangci-lint" run -v --fix -c ../.golangci.yaml ./...
 
 audit: $(GO_BIN)/govulncheck ## Check the module for vulnerabilities
 	@echo "==> Checking Go source files for vulnerabilities"
-	govulncheck ./...
+	"$(GO_BIN)/govulncheck" ./...
 
 all-tests: audit lint test ## Run linting and tests
 

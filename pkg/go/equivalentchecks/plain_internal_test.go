@@ -3,6 +3,8 @@ package equivalentchecks
 import (
 	"reflect"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // TestEveryValueCountsOnce pins what counts toward maxValues, so other ports can count
@@ -36,13 +38,8 @@ func TestEveryValueCountsOnce(t *testing.T) {
 			t.Parallel()
 
 			var walk plainWalk
-			if !walk.plainJSON(reflect.ValueOf(test.context), 0) {
-				t.Fatal("not plain JSON")
-			}
-
-			if walk.values != test.values {
-				t.Fatalf("counted %d values, want %d", walk.values, test.values)
-			}
+			require.True(t, walk.plainJSON(reflect.ValueOf(test.context), 0), "not plain JSON")
+			require.Equal(t, test.values, walk.values)
 		})
 	}
 }
@@ -58,11 +55,7 @@ func TestTheWalkStopsAfterMaxValues(t *testing.T) {
 	}
 
 	var walk plainWalk
-	if walk.plainJSON(reflect.ValueOf(map[string]any{"x": value}), 0) {
-		t.Fatal("a context with 2^50 values was compared")
-	}
-
-	if walk.values != maxValues+1 {
-		t.Fatalf("the walk visited %d values, want %d", walk.values, maxValues+1)
-	}
+	require.False(t, walk.plainJSON(reflect.ValueOf(map[string]any{"x": value}), 0),
+		"a context with 2^50 values was compared")
+	require.Equal(t, maxValues+1, walk.values)
 }

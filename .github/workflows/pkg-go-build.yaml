@@ -27,10 +27,6 @@ jobs:
       - name: Lint
         run: make lint-go
 
-      # A module of its own, so make lint-go skips it.
-      - name: Lint pkg/go/equivalentchecks
-        run: make lint-go-equivalentchecks
-
   audit:
     runs-on: ubuntu-latest
     steps:
@@ -44,20 +40,6 @@ jobs:
 
       - name: Audit dependencies
         run: make audit-go
-
-      - name: Audit pkg/go/equivalentchecks
-        run: make audit-go-equivalentchecks
-
-      # SDKs import this module, so a requirement here would reach their module graph.
-      - name: Check pkg/go/equivalentchecks has no requirements
-        working-directory: pkg/go/equivalentchecks
-        run: |
-          modules="$(go list -m all)"
-          if [[ "$modules" != "github.com/openfga/language/pkg/go/equivalentchecks" ]]; then
-            echo "::error::pkg/go/equivalentchecks must have no requirements, found:"
-            echo "$modules"
-            exit 1
-          fi
 
   check-gen:
     runs-on: ubuntu-latest
@@ -91,6 +73,3 @@ jobs:
 
       - name: Build
         run: make test-go
-
-      - name: Test pkg/go/equivalentchecks
-        run: make test-go-equivalentchecks

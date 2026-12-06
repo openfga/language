@@ -3,8 +3,11 @@ package equivalentchecks_test
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/openfga/language/pkg/go/equivalentchecks"
 )
@@ -50,8 +53,8 @@ type caseCondition struct {
 func TestSharedCases(t *testing.T) {
 	t.Parallel()
 
-	file, err := os.Open("../../../tests/data/equivalent-checks-cases.json")
-	requireNoError(t, err)
+	file, err := os.Open(filepath.Join("../../../tests", "data", "equivalent-checks-cases.json"))
+	require.NoError(t, err)
 
 	defer file.Close()
 
@@ -62,18 +65,16 @@ func TestSharedCases(t *testing.T) {
 	decoder.DisallowUnknownFields()
 
 	var cases sharedCases
-	requireNoError(t, decoder.Decode(&cases))
+	require.NoError(t, decoder.Decode(&cases))
 
-	if len(cases.Cases) < minSharedCases {
-		t.Fatalf("got %d shared cases, want at least %d", len(cases.Cases), minSharedCases)
-	}
+	require.GreaterOrEqual(t, len(cases.Cases), minSharedCases)
 
 	for _, testCase := range cases.Cases {
 		t.Run(testCase.Name, func(t *testing.T) {
 			t.Parallel()
 
 			aliases, err := equivalentchecks.NewAliases(testCase.Model)
-			requireNoError(t, err)
+			require.NoError(t, err)
 
 			checks := make([]equivalentchecks.Check, 0, len(testCase.Checks))
 			for _, check := range testCase.Checks {
@@ -89,7 +90,7 @@ func TestSharedCases(t *testing.T) {
 				sent = append(sent, sentAsJSON(group, checks))
 			}
 
-			requireEqual(t, testCase.ExpectedSent, sent)
+			require.Equal(t, testCase.ExpectedSent, sent)
 		})
 	}
 }
@@ -181,25 +182,16 @@ func requireEveryCheckInOneGroup(t *testing.T, groups []equivalentchecks.Group, 
 	seen := make([]bool, checks)
 
 	for _, group := range groups {
-		switch {
-		case len(group.Members) == 0:
-			t.Fatalf("group %+v has no members", group)
-		case !slices.IsSorted(group.Members):
-			t.Fatalf("members aren't in ascending order: %v", group.Members)
-		case group.AsIs && len(group.Members) != 1:
-			t.Fatalf("a check sent as is is merged: %+v", group)
-		}
+		require.NotEmpty(t, group.Members, "group %+v has no members", group)
+		require.True(t, slices.IsSorted(group.Members), "members aren't in ascending order: %v", group.Members)
+		require.False(t, group.AsIs && len(group.Members) != 1, "a check sent as is is merged: %+v", group)
 
 		for _, member := range group.Members {
-			if seen[member] {
-				t.Fatalf("check %d is in two groups", member)
-			}
+			require.False(t, seen[member], "check %d is in two groups", member)
 
 			seen[member] = true
 		}
 	}
 
-	if index := slices.Index(seen, false); index >= 0 {
-		t.Fatalf("check %d isn't in any group", index)
-	}
+	require.Equal(t, -1, slices.Index(seen, false), "a check isn't in any group")
 }

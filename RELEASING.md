@@ -2,8 +2,6 @@
 
 Releases are automated with [release-please](https://github.com/googleapis/release-please). This repo hosts three independently versioned packages: `pkg/go`, `pkg/js` and `pkg/java`.
 
-`pkg/go/equivalentchecks` is a separate Go module, so SDKs can import it without `pkg/go`'s requirements, but it isn't released on its own: its changes ship with `pkg/go`'s release, and importers pin a commit.
-
 ## Cutting a release
 
 1. Go to **Actions → Release Please → Run workflow**. Choose the target package (or `all`) and a bump type (`auto` follows conventional commits), or pick `explicit` and enter the version in `release-version`.

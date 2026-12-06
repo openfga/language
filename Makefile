@@ -15,10 +15,10 @@ antlr-gen: antlr-gen-go antlr-gen-js antlr-gen-java
 build: build-go build-js build-java
 
 .PHONY: test
-test: test-go test-go-equivalentchecks test-js test-java
+test: test-go test-js test-java
 
 .PHONY: lint
-lint: lint-go lint-go-equivalentchecks lint-js lint-java lint-tests
+lint: lint-go lint-js lint-java lint-tests
 
 #### Go #####
 
@@ -57,25 +57,6 @@ format-go: antlr-gen-go
 .PHONY: all-tests-go
 all-tests-go: antlr-gen-go
 	$(MAKE) -C pkg/go all-tests
-
-#### Go: the equivalentchecks module #####
-# pkg/go/equivalentchecks is a module of its own, so the pkg/go targets above skip it.
-
-.PHONY: test-go-equivalentchecks
-test-go-equivalentchecks:
-	$(MAKE) -C pkg/go/equivalentchecks test
-
-.PHONY: lint-go-equivalentchecks
-lint-go-equivalentchecks:
-	$(MAKE) -C pkg/go/equivalentchecks lint
-
-.PHONY: audit-go-equivalentchecks
-audit-go-equivalentchecks:
-	$(MAKE) -C pkg/go/equivalentchecks audit
-
-.PHONY: all-tests-go-equivalentchecks
-all-tests-go-equivalentchecks:
-	$(MAKE) -C pkg/go/equivalentchecks all-tests
 
 #### TypeScript #####
 

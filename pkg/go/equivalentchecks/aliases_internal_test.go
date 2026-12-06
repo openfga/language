@@ -1,8 +1,9 @@
 package equivalentchecks
 
 import (
-	"reflect"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // TestTheAliasTreeExampleMatchesTheWalk keeps the example in the resolvedRelation comment
@@ -16,9 +17,7 @@ func TestTheAliasTreeExampleMatchesTheWalk(t *testing.T) {
 		"admin": {"computedUserset": {"relation": "owner"}},
 		"member": {"computedUserset": {"relation": "writer"}}
 	}}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 
 	want := map[string]*resolvedRelation{
 		"owner":  {final: "owner", start: 0, end: 4},
@@ -27,11 +26,6 @@ func TestTheAliasTreeExampleMatchesTheWalk(t *testing.T) {
 		"admin":  {final: "owner", start: 3, end: 4},
 	}
 
-	if got := aliases.types["document"]; !reflect.DeepEqual(want, got) {
-		for name, relation := range got {
-			t.Logf("%-6s [%d, %d)", name, relation.start, relation.end)
-		}
-
-		t.Fatal("the walk no longer numbers the example as the resolvedRelation comment says")
-	}
+	require.Equal(t, want, aliases.types["document"],
+		"the walk no longer numbers the example as the resolvedRelation comment says")
 }

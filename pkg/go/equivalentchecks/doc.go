@@ -41,7 +41,4 @@
 // https://github.com/openfga/rfcs/blob/main/20261106-sdk-batch-check-merge-equivalent-checks.md
 // Every SDK runs the shared cases in tests/data/equivalent-checks-cases.json, so ports
 // of this package give the same groups.
-//
-// The package is its own module with no requirements, so SDKs that import it don't pick
-// up gRPC or protobuf, in the build or the module graph.
 package equivalentchecks

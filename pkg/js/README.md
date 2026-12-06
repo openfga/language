@@ -151,9 +151,19 @@ try {
 
 ### Equivalent checks
 
-`equivalentChecks.Aliases` groups BatchCheck checks that are certain to get the same answer, for the SDKs' `mergeEquivalentChecks` option ([RFC](https://github.com/openfga/rfcs/blob/main/20261106-sdk-batch-check-merge-equivalent-checks.md)). The `equivalent-checks/` folder must stay self-contained, because openfga/js-sdk copies it.
+Groups BatchCheck checks that are certain to get the same answer, for the SDKs' `mergeEquivalentChecks` option ([RFC](https://github.com/openfga/rfcs/blob/main/20261106-sdk-batch-check-merge-equivalent-checks.md)).
 
-**Experimental:** `equivalentChecks` may change in any release, including a minor one. The SDKs copy the folder rather than import this export, so it can change to fit them.
+```typescript
+import { equivalentChecks } from "@openfga/syntax-transformer";
+
+...
+
+const aliases = new equivalentChecks.Aliases(authorizationModel);
+
+// Send one check per group, built from checks[group.members[0]] with the group's relation and
+// correlationId, then copy its answer to every member.
+const groups = aliases.resolve(checks);
+```
 
 ## License
 

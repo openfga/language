@@ -66,7 +66,7 @@ cd pkg/java && ./gradlew test --tests "dev.openfga.language.DslToJsonShould"
 │   │   └── validation/                  # Validation rules
 │   ├── js/                              # TypeScript implementation
 │   │   ├── gen/                         # Generated ANTLR parser
-│   │   ├── equivalent-checks/           # Groups equivalent BatchCheck checks; self-contained, js-sdk copies it
+│   │   ├── equivalent-checks/           # Groups equivalent BatchCheck checks for the SDKs
 │   │   ├── transformer/                 # DSL↔JSON transformation
 │   │   └── validator/                   # Syntactic + semantic validation
 │   └── java/                            # Java implementation

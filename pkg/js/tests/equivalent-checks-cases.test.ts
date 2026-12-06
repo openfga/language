@@ -1,36 +1,16 @@
 // Runs the shared equivalent-checks cases in tests/data, which every SDK's Resolve must pass, through
 // the package's equivalentChecks export.
 import { describe, expect, it } from "@jest/globals";
-import * as fs from "fs";
-import * as path from "path";
+import { loadEquivalentChecksTestCases } from "./_testcases";
 import { equivalentChecks } from "../index";
 
 type Check = equivalentChecks.Check;
 type Group = equivalentChecks.Group;
-type Tuple = equivalentChecks.Tuple;
 
-interface CheckJSON {
-  id: string;
-  user: string;
-  relation: string;
-  object: string;
-  context?: object;
-  contextual_tuples?: Tuple[];
-}
+const CASES = loadEquivalentChecksTestCases();
 
-interface SentJSON extends CheckJSON {
-  for: string[];
-}
-
-interface Case {
-  name: string;
-  model: object;
-  checks: CheckJSON[];
-  expected_sent: SentJSON[];
-}
-
-const CASES_FILE = path.join(__dirname, "..", "..", "..", "tests", "data", "equivalent-checks-cases.json");
-const CASES: Case[] = JSON.parse(fs.readFileSync(CASES_FILE, "utf-8")).cases;
+type CheckJSON = (typeof CASES)[number]["checks"][number];
+type SentJSON = (typeof CASES)[number]["expected_sent"][number];
 
 // What an SDK does: turn its own check into a Check, passing context and contextual tuples as they
 // are. Absent stays undefined, and [] stays [].

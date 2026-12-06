@@ -5,9 +5,6 @@ on:
   push:
     tags:
       - "pkg/go/v*"
-      # A Go module needs nothing but its tag, so the nested module reuses this
-      # workflow: test the tag, then publish its draft GitHub release.
-      - "pkg/go/equivalentchecks/v*"
 
 jobs:
   test:

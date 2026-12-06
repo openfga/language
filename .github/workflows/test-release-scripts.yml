@@ -6,15 +6,11 @@ on:
       - .github/workflows/scripts/parse-release.sh
       - .github/workflows/scripts/parse-release.test.sh
       - .github/workflows/test-release-scripts.yml
-      - release-please-config.json
-      - release-please-config-equivalentchecks.json
   push:
     branches: [main]
     paths:
       - .github/workflows/scripts/parse-release.sh
       - .github/workflows/scripts/parse-release.test.sh
-      - release-please-config.json
-      - release-please-config-equivalentchecks.json
 
 permissions:
   contents: read
@@ -27,16 +23,3 @@ jobs:
       - name: Run parse-release tests
         run: bash .github/workflows/scripts/parse-release.test.sh
 
-      # pkg/go/equivalentchecks has its own release-please config (see RELEASING.md).
-      - name: Check the release-please configs agree
-        run: |
-          set -euo pipefail
-          if ! diff <(jq -S 'del(.packages)' release-please-config.json) \
-                    <(jq -S 'del(.packages)' release-please-config-equivalentchecks.json); then
-            echo "::error::release-please-config.json and release-please-config-equivalentchecks.json must have the same settings outside packages."
-            exit 1
-          fi
-          if jq -e '.packages | has("pkg/go/equivalentchecks")' release-please-config.json >/dev/null; then
-            echo "::error::pkg/go/equivalentchecks must be only in release-please-config-equivalentchecks.json."
-            exit 1
-          fi

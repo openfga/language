@@ -54,7 +54,8 @@
   "overrides": {
     "glob@>=9": "^14.0.2",
     "js-yaml": "^4.2.0",
-    "minimatch@>=7": "^11.0.1"
+    "minimatch@>=7": "^11.0.1",
+    "test-exclude": "^7.0.2"
   },
   "files": [
     "README.md",

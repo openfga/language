@@ -6,6 +6,9 @@ on:
     tags:
       - "pkg/go/v*"
 
+permissions:
+  contents: read
+
 jobs:
   test:
     permissions:

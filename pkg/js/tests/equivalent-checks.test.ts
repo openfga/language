@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "@jest/globals";
 import { Aliases, type AuthorizationModelLike, type Check, type Group, type Tuple } from "../util/equivalent-checks";
+import { reaches } from "../util/equivalent-checks/model";
 
 function alias(relation: string): object {
   return { computedUserset: { relation } };
@@ -225,6 +226,15 @@ describe("Aliases.resolve", () => {
       const contextualTuples = [
         { user: "user:anne", relation: "viewer", object: "document:2", condition: { name: "c", context: { x: NaN } } },
       ];
+      const checks = [check("a", { contextualTuples }), check("b", { contextualTuples })];
+
+      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
+    });
+
+    it("does not merge a condition whose name isn't a string", () => {
+      const contextualTuples = [
+        { user: "user:anne", relation: "viewer", object: "document:2", condition: { name: 1, context: {} } },
+      ] as unknown as Tuple[];
       const checks = [check("a", { contextualTuples }), check("b", { contextualTuples })];
 
       expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
@@ -604,6 +614,22 @@ describe("Aliases.resolve", () => {
       expect(resolve([check("a", { contextualTuples })])).toEqual(["a can_view a (as is)"]);
     });
 
+    it("sends as is a check whose contextual tuples throw while they're read", () => {
+      const throwing = () =>
+        new Proxy([{ ...TUPLE }], {
+          getOwnPropertyDescriptor() {
+            throw new Error("can't read this");
+          },
+        }) as Tuple[];
+      const checks = [
+        check("a", { contextualTuples: throwing() }),
+        check("b", { contextualTuples: throwing() }),
+        check("c"),
+      ];
+
+      expect(resolve(checks)).toEqual(["a can_view a (as is)", "b can_view b (as is)", "c viewer c"]);
+    });
+
     it("merges tuples and conditions without a prototype", () => {
       const plain = (value: object) => Object.assign(Object.create(null), value);
       const checks = [
@@ -943,3 +969,23 @@ function deepFreeze<T>(value: T): T {
   }
   return value;
 }
+
+describe("reaches", () => {
+  const relations = new Map([
+    ["owner", { aliasOf: undefined, final: "owner" }],
+    ["writer", { aliasOf: "owner", final: "owner" }],
+    ["member", { aliasOf: "writer", final: "owner" }],
+    ["admin", { aliasOf: "owner", final: "owner" }],
+  ]);
+
+  it.each<[string, string, boolean]>([
+    ["member", "member", true],
+    ["member", "writer", true],
+    ["member", "owner", true],
+    ["member", "admin", false],
+    ["owner", "writer", false],
+    ["unknown", "owner", false],
+  ])("from %s to %s is %s", (from, target, want) => {
+    expect(reaches(relations, from, target)).toBe(want);
+  });
+});

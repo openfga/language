@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
-	"strings"
 )
 
 // maxDepth is how deep a value can be nested and still be compared, so comparing it can't
@@ -19,11 +18,8 @@ const maxDepth = 100
 // starts with '{', '[' or a digit, so it can't be mistaken for absent.
 const absent = "-"
 
-// contextKey returns a key that is the same for two contexts only if the server gets the
-// same values for them, or false if the context can't be compared exactly.
-//
-// It compares the JSON encoding, since that's what the SDK sends: json.Marshal decides how
-// a float32, a json.Number or a nil slice reaches the server.
+// contextKey returns a key that's equal for two contexts only if the server gets the same
+// values, from json.Marshal's output, which is what the SDK sends.
 func contextKey(context map[string]any) (string, bool) {
 	if context == nil {
 		return absent, true
@@ -51,9 +47,8 @@ func contextKey(context map[string]any) (string, bool) {
 	return string(key), true
 }
 
-// contextualTuplesKey returns a key that is the same for two lists of contextual tuples
-// only if they hold the same tuples, in any order, or false if a condition's context
-// can't be compared exactly.
+// contextualTuplesKey returns a key that's equal for two lists only if they hold the same
+// tuples, in any order.
 func contextualTuplesKey(tuples []Tuple) (string, bool) {
 	if tuples == nil {
 		return absent, true
@@ -100,13 +95,8 @@ func tupleKey(tuple *Tuple) (string, bool) {
 	return string(append(key, context...)), true
 }
 
-// appendCanonical reads one JSON value from decoder and appends a canonical form of it to
-// key, or returns false if the value can't be compared exactly.
-//
-// Two values have the same canonical form only if the server sees them as equal. Numbers
-// are compared as doubles, including the sign of zero, so 1 and 1.0 are the same but 0
-// and -0 aren't. Object keys are sorted, list order is kept, and every part has a type
-// tag or a length, so different values can't run together into the same key.
+// appendCanonical appends the next JSON value from decoder to key, in a form that's equal
+// only for values the server sees as equal. Every part has a type tag or a length.
 func appendCanonical(key []byte, decoder *json.Decoder, depth int) ([]byte, bool) {
 	if depth > maxDepth {
 		return nil, false
@@ -167,12 +157,9 @@ func appendList(key []byte, decoder *json.Decoder, depth int) ([]byte, bool) {
 }
 
 func appendObject(key []byte, decoder *json.Decoder, depth int) ([]byte, bool) {
-	type member struct {
-		name  string
-		value []byte
-	}
-
-	var members []member
+	// json.Marshal writes map keys sorted, and every object here comes from a map, so the
+	// members are appended as they're read.
+	key = append(key, '{')
 
 	for decoder.More() {
 		token, err := decoder.Token()
@@ -181,28 +168,17 @@ func appendObject(key []byte, decoder *json.Decoder, depth int) ([]byte, bool) {
 		}
 
 		name, _ := token.(string)
+		key = appendString(key, name)
 
-		value, ok := appendCanonical(nil, decoder, depth+1)
-		if !ok {
+		var ok bool
+		if key, ok = appendCanonical(key, decoder, depth+1); !ok {
 			return nil, false
 		}
-
-		members = append(members, member{name, value})
 	}
 
 	// The closing '}'.
 	if _, err := decoder.Token(); err != nil {
 		return nil, false
-	}
-
-	slices.SortFunc(members, func(a, b member) int { return strings.Compare(a.name, b.name) })
-
-	key = append(key, '{')
-
-	// The JSON comes from a Go map, so no key repeats.
-	for _, member := range members {
-		key = appendString(key, member.name)
-		key = append(key, member.value...)
 	}
 
 	return append(key, '}'), true

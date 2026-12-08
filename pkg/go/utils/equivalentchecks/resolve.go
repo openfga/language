@@ -44,9 +44,7 @@ type Condition struct {
 
 // Group is one check to send, and the checks its answer is copied to.
 type Group struct {
-	// CorrelationID is the ID to send. A group of one, and every check sent as is, keeps
-	// the caller's ID. A merged group gets merged-1, merged-2 and so on, in the order of
-	// the groups, skipping any ID a caller already uses.
+	// CorrelationID is the ID to send: the caller's for a group of one, or merged-N.
 	CorrelationID string
 
 	// Relation is the relation to send: the final relation, or the caller's relation when
@@ -75,12 +73,8 @@ type groupKey struct {
 	context, contextualTuples string
 }
 
-// Resolve groups the checks that are certain to get the same answer. It returns one group
-// per check to send, in the order of each group's first check, and every check is in
-// exactly one group.
-//
-// Resolve doesn't change checks or a. It doesn't validate correlation IDs: they must be
-// unique, or a merged group could get an ID a caller uses.
+// Resolve returns one group per check to send, in the order of each group's first check.
+// Correlation IDs must be unique.
 func (a *Aliases) Resolve(checks []Check) []Group {
 	finals := a.finalRelations(checks)
 	groups := groupChecks(checks, finals)
@@ -237,19 +231,13 @@ func (a *Aliases) finalRelation(check *Check) (string, bool) {
 			return "", false
 		}
 
-		// The legacy Check algorithm says a userset always has its own relation on its own
-		// object, at every step of a chain, so a merged check could get a different answer.
-		// The weighted graph algorithm drops this rule, so this can go once supported
-		// servers no longer use the legacy one:
-		// https://openfga.dev/blog/weighted-graph-upcoming-changes#5-self-referential-usersets
+		// The legacy Check algorithm can answer these differently (see the package docs).
 		if userType == objectType && userID == objectID && reaches(relations, check.Relation, userRelation) {
 			return "", false
 		}
 	}
 
-	// The server's answer can depend on which of these tuples it reads first.
-	// https://github.com/openfga/openfga/pull/3410 makes the server reject copies with
-	// different conditions, but servers without it still accept them.
+	// The answer can depend on which repeated tuple the server reads first.
 	if repeatsATuple(check.ContextualTuples) {
 		return "", false
 	}
@@ -257,10 +245,8 @@ func (a *Aliases) finalRelation(check *Check) (string, bool) {
 	return asked.final, true
 }
 
-// validUTF8 reports whether the user, relation and object of a check and of its
-// contextual tuples, and the names of their conditions, are valid UTF-8. JSON encoding
-// turns invalid UTF-8 into U+FFFD, so two strings that differ here could reach the server
-// as the same one, and the rules that compare them would be wrong.
+// validUTF8 reports whether every string sent with a check is valid UTF-8, since JSON
+// encoding turns invalid UTF-8 into U+FFFD.
 func validUTF8(check *Check) bool {
 	if !utf8.ValidString(check.User) || !utf8.ValidString(check.Relation) || !utf8.ValidString(check.Object) {
 		return false
@@ -280,9 +266,8 @@ func validUTF8(check *Check) bool {
 	return true
 }
 
-// repeatsATuple reports whether two tuples have the same user, relation and object,
-// whatever their conditions. The server allows at most 100 per check, so a nested loop is
-// enough.
+// repeatsATuple reports whether two tuples share a user, relation and object. The server
+// allows at most 100 per check, so a nested loop is enough.
 func repeatsATuple(tuples []Tuple) bool {
 	for i := range tuples {
 		for j := i + 1; j < len(tuples); j++ {

@@ -1,8 +1,7 @@
 package equivalentchecks
 
-// Aliases knows where every relation of an authorization model ends after following its
-// aliases. Make it once per model with NewAliases and keep it: Resolve only reads it, so
-// it's safe for concurrent use.
+// Aliases holds where each relation of a model ends after following its aliases. Make it
+// once per model with NewAliases; it's safe for concurrent use.
 type Aliases struct {
 	// types maps each type to its relations.
 	types map[string]map[string]relation
@@ -18,16 +17,8 @@ type relation struct {
 	final string
 }
 
-// NewAliases reads an authorization model in its JSON form, as the API returns it, and
-// works out where every relation ends after following its aliases. Do this once per model.
-//
-// It reads only type_definitions[].type and type_definitions[].relations, where each
-// relation is a userset with this, computedUserset, tupleToUserset, union, intersection
-// or difference. Keys must match exactly, so "Type" isn't type. Other keys are ignored,
-// a key set to null counts as absent, and a key that appears twice keeps its last value.
-// If a type is defined twice, the last definition is used. It returns an error if modelJSON
-// isn't a JSON object, if a type definition has no type, or if a field it reads has the
-// wrong JSON type.
+// NewAliases reads a model's JSON, as the API returns it. The package docs say what it
+// reads and when it fails.
 func NewAliases(modelJSON []byte) (*Aliases, error) {
 	definitions, err := readTypeDefinitions(modelJSON)
 	if err != nil {

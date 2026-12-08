@@ -29,15 +29,32 @@
 //
 //   - A check whose object type, relation, user type or userset relation isn't in the model.
 //   - A userset on the same object whose relation is anywhere in the chain, like
-//     document:1#can_view checking can_share on document:1.
-//   - A check whose contextual tuples repeat a user, relation and object.
+//     document:1#can_view checking can_share on document:1. The legacy Check algorithm
+//     treats a userset as having its own relation on its own object at every step of a
+//     chain, so a merged check could get a different answer. The weighted graph algorithm
+//     doesn't, so this rule can go once servers no longer use the legacy one:
+//     https://openfga.dev/blog/weighted-graph-upcoming-changes#5-self-referential-usersets
+//   - A check whose contextual tuples repeat a user, relation and object, whatever their
+//     conditions: the answer can depend on which one the server reads first.
+//     https://github.com/openfga/openfga/pull/3410 makes the server reject them, but
+//     servers without it accept them.
 //   - A check whose user, relation or object, or a contextual tuple's user, relation,
 //     object or condition name, isn't valid UTF-8. JSON encoding turns invalid UTF-8 into
 //     U+FFFD, so two different strings could reach the server as the same one.
 //
-// Read each model once with [NewAliases] and keep the result. [Aliases.Resolve] doesn't
-// change its input, and the same model and checks, in the same order, always give the
-// same groups and correlation IDs.
+// Read each model once with [NewAliases] and keep the result. It reads only
+// type_definitions[].type and type_definitions[].relations, where each relation is a
+// userset with this, computedUserset, tupleToUserset, union, intersection or difference.
+// Keys must match exactly, so "Type" isn't type. Other keys are ignored, a key set to null
+// counts as absent, and a key that appears twice keeps its last value. If a type is defined
+// twice, the last definition is used. It returns an error if the model isn't a JSON object,
+// if a type definition has no type, or if a field it reads has the wrong JSON type.
+//
+// [Aliases.Resolve] puts every check in exactly one group, and doesn't change its input.
+// The same model and checks, in the same order, always give the same groups and
+// correlation IDs. A group of one, and every check sent as is, keeps the caller's
+// correlation ID. A merged group gets merged-1, merged-2 and so on, in the order of the
+// groups, skipping any ID a caller uses, so caller IDs must be unique.
 //
 // The rules are in the RFC:
 // https://github.com/openfga/rfcs/blob/main/20261106-sdk-batch-check-merge-equivalent-checks.md

@@ -8,10 +8,8 @@ import (
 	"slices"
 )
 
-// The model is read through maps of JSON members, not structs, because encoding/json
-// matches struct field names case-insensitively: it would read "Type" or
-// "ComputedUserset" as type and computedUserset, where the JS and Python versions ignore
-// them. A key that appears twice keeps its last value, as in JS and Python.
+// The model is read through maps, not structs, because encoding/json matches struct field
+// names case-insensitively, and the JS and Python versions match keys exactly.
 
 var errNoModel = errors.New("equivalentchecks: the authorization model is null")
 

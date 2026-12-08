@@ -21,13 +21,8 @@ type plainWalk struct {
 	values int
 }
 
-// isPlainJSON reports whether value holds only plain JSON values, maxValues at most: nil,
-// bools, numbers, strings in valid UTF-8, and slices, arrays, maps with string keys and
-// pointers holding them. The depth of the context itself is 0.
-//
-// Encoding these calls no method of the caller's types, so the JSON can't change between
-// this call and the SDK's, and every string reaches the server unchanged. JSON encoding
-// turns invalid UTF-8 into U+FFFD, which could make two different values equal.
+// isPlainJSON reports whether value holds only plain JSON values (see the package docs),
+// maxValues at most, so encoding it calls none of the caller's methods.
 func (w *plainWalk) isPlainJSON(value reflect.Value, depth int) bool {
 	w.values++
 	if w.values > maxValues || depth > maxDepth {

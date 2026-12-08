@@ -38,6 +38,9 @@ clean: ## Clean project files
 test: ## Run Go tests
 	go test ./... -count=1 -race
 	cd utils/equivalentchecks && go test ./... -count=1 -race
+	@# SDKs import utils/equivalentchecks, so it must have no requirements.
+	@cd utils/equivalentchecks && test "$$(go list -m all | wc -l)" -eq 1 || \
+		(echo "utils/equivalentchecks must have no requirements:"; go list -m all; exit 1)
 
 generate-equivalent-checks-json: ## Regenerate tests/data/equivalent-checks-cases.json from the YAML
 	go test ./transformer -run '^TestEquivalentChecksCases$$' -count=1 -update

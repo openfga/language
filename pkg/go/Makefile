@@ -34,8 +34,10 @@ build:
 clean: ## Clean project files
 	go clean
 
+# equivalentchecks is a module of its own, so ./... skips it: test, lint and audit also run there.
 test: ## Run Go tests
 	go test ./... -count=1 -race
+	cd equivalentchecks && go test ./... -count=1 -race
 
 generate-equivalent-checks-json: ## Regenerate tests/data/equivalent-checks-cases.json from the YAML
 	go test ./transformer -run '^TestEquivalentChecksCases$$' -count=1 -update
@@ -43,10 +45,12 @@ generate-equivalent-checks-json: ## Regenerate tests/data/equivalent-checks-case
 lint: $(GO_BIN)/golangci-lint ## Lint Go source files
 	@echo "==> Linting Go source files"
 	@golangci-lint run -v --fix -c .golangci.yaml ./...
+	@cd equivalentchecks && golangci-lint run -v --fix -c ../.golangci.yaml ./...
 
 audit: $(GO_BIN)/govulncheck ## Audit Go source files
 	@echo "==> Checking Go source files for vulnerabilities"
 	govulncheck ./...
+	cd equivalentchecks && govulncheck ./...
 
 format: $(GO_BIN)/gofumpt ## Format Go source files
 	@echo "==> Formatting project files"

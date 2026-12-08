@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "@jest/globals";
-import { Aliases, type AuthorizationModelLike, type Check, type Group, type Tuple } from "../equivalent-checks";
+import { Aliases, type AuthorizationModelLike, type Check, type Group, type Tuple } from "../util/equivalent-checks";
 
 function alias(relation: string): object {
   return { computedUserset: { relation } };
@@ -282,7 +282,7 @@ describe("Aliases.resolve", () => {
       expect(reads.count).toBeLessThan(1000000);
     });
 
-    // The counts pkg/go/equivalentchecks pins in TestEveryValueCountsOnce. Each context is padded
+    // The counts pkg/go/utils/equivalentchecks pins in TestEveryValueCountsOnce. Each context is padded
     // with a list, which adds itself and its items, to exactly 100,000 values, which merge, and to
     // 100,001, which can't be compared, so even two equal ones don't merge.
     it.each<[string, number, () => Record<string, unknown>]>([

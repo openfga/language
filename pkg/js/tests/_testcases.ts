@@ -8,7 +8,7 @@ import {
   ModelValidationSingleError,
 } from "../errors";
 import { ModuleFile } from "../transformer";
-import { Tuple } from "../equivalent-checks";
+import { Tuple } from "../util/equivalent-checks";
 import { ErrorObject } from "ajv";
 
 interface ValidTestCase {

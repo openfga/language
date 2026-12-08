@@ -36,7 +36,7 @@ func TestEveryValueCountsOnce(t *testing.T) {
 			t.Parallel()
 
 			var walk plainWalk
-			if !walk.plainJSON(reflect.ValueOf(test.context), 0) {
+			if !walk.isPlainJSON(reflect.ValueOf(test.context), 0) {
 				t.Fatal("not plain JSON")
 			}
 
@@ -58,7 +58,7 @@ func TestTheWalkStopsAfterMaxValues(t *testing.T) {
 	}
 
 	var walk plainWalk
-	if walk.plainJSON(reflect.ValueOf(map[string]any{"x": value}), 0) {
+	if walk.isPlainJSON(reflect.ValueOf(map[string]any{"x": value}), 0) {
 		t.Fatal("a context with 2^50 values was compared")
 	}
 

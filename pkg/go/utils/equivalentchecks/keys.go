@@ -22,30 +22,21 @@ const absent = "-"
 // contextKey returns a key that is the same for two contexts only if the server gets the
 // same values for them, or false if the context can't be compared exactly.
 //
-// A context is compared by its JSON encoding, since that's what the SDK sends. Only plain
-// JSON values, maxValues at most, can be compared (see plainJSON), and encoding them
-// fails only for NaN and infinities.
-func contextKey(context any) (string, bool) {
+// It compares the JSON encoding, since that's what the SDK sends: json.Marshal decides how
+// a float32, a json.Number or a nil slice reaches the server.
+func contextKey(context map[string]any) (string, bool) {
 	if context == nil {
 		return absent, true
 	}
 
 	var walk plainWalk
-	if !walk.plainJSON(reflect.ValueOf(context), 0) {
+	if !walk.isPlainJSON(reflect.ValueOf(context), 0) {
 		return "", false
 	}
 
+	// Encoding plain JSON values fails only for NaN, infinities and invalid json.Number.
 	encoded, err := json.Marshal(context)
 	if err != nil {
-		return "", false
-	}
-
-	// json.Marshal compacts its output, so the first byte tells the JSON type. A typed
-	// nil, like a nil map, encodes to null, which the server reads as no context.
-	switch {
-	case bytes.Equal(encoded, []byte("null")):
-		return absent, true
-	case encoded[0] != '{':
 		return "", false
 	}
 
@@ -181,7 +172,7 @@ func appendObject(key []byte, decoder *json.Decoder, depth int) ([]byte, bool) {
 		value []byte
 	}
 
-	members := []member{}
+	var members []member
 
 	for decoder.More() {
 		token, err := decoder.Token()

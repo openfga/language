@@ -26,12 +26,12 @@ type sharedCase struct {
 }
 
 type caseCheck struct {
-	ID               string      `json:"id"`
-	User             string      `json:"user"`
-	Relation         string      `json:"relation"`
-	Object           string      `json:"object"`
-	Context          any         `json:"context"`
-	ContextualTuples []caseTuple `json:"contextual_tuples"`
+	ID               string         `json:"id"`
+	User             string         `json:"user"`
+	Relation         string         `json:"relation"`
+	Object           string         `json:"object"`
+	Context          map[string]any `json:"context"`
+	ContextualTuples []caseTuple    `json:"contextual_tuples"`
 }
 
 type caseTuple struct {
@@ -42,8 +42,8 @@ type caseTuple struct {
 }
 
 type caseCondition struct {
-	Name    string `json:"name"`
-	Context any    `json:"context"`
+	Name    string         `json:"name"`
+	Context map[string]any `json:"context"`
 }
 
 // TestSharedCases runs the cases every SDK runs, from tests/data/equivalent-checks-cases.json.

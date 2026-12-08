@@ -16,14 +16,8 @@ type Check struct {
 	Relation      string
 	Object        string
 
-	// Context is nil, or a nil map or pointer, for no context. Otherwise it's compared by
-	// its JSON encoding, and only a map with string keys holding plain JSON values can be
-	// compared: nil, bools, numbers, json.Number, strings in valid UTF-8, and slices,
-	// arrays, maps and pointers holding these. A check whose context holds anything else,
-	// like a struct, time.Time, []byte, json.RawMessage or a type with a MarshalJSON or
-	// MarshalText method, isn't merged. Nor is a context with more than 100,000 values in
-	// all, counting the context itself and every member and list element at any depth.
-	Context any
+	// Context is nil for no context. The package docs say which contexts can be compared.
+	Context map[string]any
 
 	// ContextualTuples is nil for no contextual tuples. A non-nil empty slice is an empty
 	// list, which doesn't match nil.
@@ -45,7 +39,7 @@ type Condition struct {
 	Name string
 
 	// Context is compared like Check.Context.
-	Context any
+	Context map[string]any
 }
 
 // Group is one check to send, and the checks its answer is copied to.
@@ -88,62 +82,67 @@ type groupKey struct {
 // Resolve doesn't change checks or a. It doesn't validate correlation IDs: they must be
 // unique, or a merged group could get an ID a caller uses.
 func (a *Aliases) Resolve(checks []Check) []Group {
-	finals, asIs := a.finalRelations(checks)
-	groups := groupChecks(checks, finals, asIs)
+	finals := a.finalRelations(checks)
+	groups := groupChecks(checks, finals)
 	setCorrelationIDs(groups, checks)
 
 	return groups
 }
 
-// finalRelations returns the final relation of each check, and whether it's sent as is.
-func (a *Aliases) finalRelations(checks []Check) ([]string, []bool) {
-	finals := make([]string, len(checks))
-	asIs := make([]bool, len(checks))
+// checkFinal is the final relation of a check, or asIs if it's sent as is.
+type checkFinal struct {
+	final string
+	asIs  bool
+}
+
+// finalRelations returns the final relation of each check.
+func (a *Aliases) finalRelations(checks []Check) []checkFinal {
+	finals := make([]checkFinal, len(checks))
 
 	for i := range checks {
 		final, ok := a.finalRelation(&checks[i])
-		finals[i], asIs[i] = final, !ok
+		finals[i] = checkFinal{final: final, asIs: !ok}
 	}
 
-	return finals, asIs
+	return finals
 }
 
 // groupChecks puts each check in a group, without correlation IDs. Groups keep the order
 // of their first check.
-func groupChecks(checks []Check, finals []string, asIs []bool) []Group {
+func groupChecks(checks []Check, finals []checkFinal) []Group {
 	// Comparing context and contextual tuples is the slow part, so it's only done for
 	// checks that share a final relation, user and object with another check.
-	shared := make(map[checkKey]int, len(checks))
+	checksPerKey := make(map[checkKey]int, len(checks))
 
 	for i := range checks {
-		if !asIs[i] {
-			shared[checkKey{finals[i], checks[i].User, checks[i].Object}]++
+		if !finals[i].asIs {
+			checksPerKey[checkKey{finals[i].final, checks[i].User, checks[i].Object}]++
 		}
 	}
 
 	groups := make([]Group, 0, len(checks))
-	// Where each group that other checks can join is in groups.
-	positions := map[groupKey]int{}
+	// The index in groups of each group that other checks can join.
+	groupIndex := map[groupKey]int{}
 
 	for i := range checks {
 		check := &checks[i]
-		if asIs[i] {
+		if finals[i].asIs {
 			groups = append(groups, Group{Relation: check.Relation, Members: []int{i}, AsIs: true})
 
 			continue
 		}
 
-		key := checkKey{finals[i], check.User, check.Object}
-		if shared[key] > 1 {
+		key := checkKey{finals[i].final, check.User, check.Object}
+		if checksPerKey[key] > 1 {
 			// A check whose values can't be compared is a group of its own.
 			if fullKey, ok := groupKeyOf(check, key); ok {
-				if position, found := positions[fullKey]; found {
-					groups[position].Members = append(groups[position].Members, i)
+				if index, found := groupIndex[fullKey]; found {
+					groups[index].Members = append(groups[index].Members, i)
 
 					continue
 				}
 
-				positions[fullKey] = len(groups)
+				groupIndex[fullKey] = len(groups)
 			}
 		}
 
@@ -220,8 +219,8 @@ func (a *Aliases) finalRelation(check *Check) (string, bool) {
 		return "", false
 	}
 
-	resolved, known := relations[check.Relation]
-	if !known || resolved == nil {
+	asked, known := relations[check.Relation]
+	if !known || asked.final == "" {
 		return "", false
 	}
 
@@ -243,7 +242,7 @@ func (a *Aliases) finalRelation(check *Check) (string, bool) {
 		// The weighted graph algorithm drops this rule, so this can go once supported
 		// servers no longer use the legacy one:
 		// https://openfga.dev/blog/weighted-graph-upcoming-changes#5-self-referential-usersets
-		if userType == objectType && userID == objectID && resolved.passesThrough(relations[userRelation]) {
+		if userType == objectType && userID == objectID && reaches(relations, check.Relation, userRelation) {
 			return "", false
 		}
 	}
@@ -255,7 +254,7 @@ func (a *Aliases) finalRelation(check *Check) (string, bool) {
 		return "", false
 	}
 
-	return resolved.final, true
+	return asked.final, true
 }
 
 // validUTF8 reports whether the user, relation and object of a check and of its
@@ -282,21 +281,16 @@ func validUTF8(check *Check) bool {
 }
 
 // repeatsATuple reports whether two tuples have the same user, relation and object,
-// whatever their conditions.
+// whatever their conditions. The server allows at most 100 per check, so a nested loop is
+// enough.
 func repeatsATuple(tuples []Tuple) bool {
-	if len(tuples) < 2 {
-		return false
-	}
-
-	seen := make(map[[3]string]bool, len(tuples))
-
 	for i := range tuples {
-		key := [3]string{tuples[i].User, tuples[i].Relation, tuples[i].Object}
-		if seen[key] {
-			return true
+		for j := i + 1; j < len(tuples); j++ {
+			if tuples[i].User == tuples[j].User && tuples[i].Relation == tuples[j].Relation &&
+				tuples[i].Object == tuples[j].Object {
+				return true
+			}
 		}
-
-		seen[key] = true
 	}
 
 	return false

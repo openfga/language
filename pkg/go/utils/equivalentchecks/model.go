@@ -15,8 +15,8 @@ import (
 
 var errNoModel = errors.New("equivalentchecks: the authorization model is null")
 
-// members is a JSON object's members by exact key. It's nil for null.
-type members map[string]json.RawMessage
+// jsonObject is a JSON object's members by exact key. It's nil for null.
+type jsonObject map[string]json.RawMessage
 
 // typeDefinition is the part of a type definition NewAliases reads.
 type typeDefinition struct {
@@ -29,7 +29,7 @@ type typeDefinition struct {
 
 // readTypeDefinitions reads the type definitions of a model in its JSON form.
 func readTypeDefinitions(modelJSON []byte) ([]typeDefinition, error) {
-	var model members
+	var model jsonObject
 	if err := json.Unmarshal(modelJSON, &model); err != nil {
 		return nil, fmt.Errorf("equivalentchecks: can't read the authorization model: %w", err)
 	}
@@ -38,7 +38,7 @@ func readTypeDefinitions(modelJSON []byte) ([]typeDefinition, error) {
 		return nil, errNoModel
 	}
 
-	var definitions []members
+	var definitions []jsonObject
 	if err := decodeMember(model, "type_definitions", &definitions); err != nil {
 		return nil, fmt.Errorf("equivalentchecks: can't read the authorization model: %w", err)
 	}
@@ -62,13 +62,13 @@ func readTypeDefinitions(modelJSON []byte) ([]typeDefinition, error) {
 	return result, nil
 }
 
-func readTypeDefinition(definition members) (typeDefinition, error) {
+func readTypeDefinition(definition jsonObject) (typeDefinition, error) {
 	var name string
 	if err := decodeMember(definition, "type", &name); err != nil {
 		return typeDefinition{}, err
 	}
 
-	var relations map[string]members
+	var relations map[string]jsonObject
 	if err := decodeMember(definition, "relations", &relations); err != nil {
 		return typeDefinition{}, err
 	}
@@ -90,8 +90,8 @@ func readTypeDefinition(definition members) (typeDefinition, error) {
 
 // aliasTarget returns the relation an alias points to, or "" if the userset isn't a lone
 // computedUserset on the same object. A union with one child isn't an alias.
-func aliasTarget(userset members) (string, error) {
-	var computedUserset members
+func aliasTarget(userset jsonObject) (string, error) {
+	var computedUserset jsonObject
 	if err := decodeMember(userset, "computedUserset", &computedUserset); err != nil {
 		return "", err
 	}
@@ -120,7 +120,7 @@ func aliasTarget(userset members) (string, error) {
 
 // decodeMember decodes the member with exactly this key into value. A missing or null
 // member leaves value as it is.
-func decodeMember(object members, key string, value any) error {
+func decodeMember(object jsonObject, key string, value any) error {
 	member := object[key]
 	if isNull(member) {
 		return nil

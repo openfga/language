@@ -5,33 +5,51 @@ import (
 	"testing"
 )
 
-// TestTheAliasTreeExampleMatchesTheWalk keeps the example in the resolvedRelation comment
-// true: it's the numbering this walk gives that model.
-func TestTheAliasTreeExampleMatchesTheWalk(t *testing.T) {
+func TestResolveAliases(t *testing.T) {
 	t.Parallel()
 
-	aliases, err := NewAliases([]byte(`{"type_definitions": [{"type": "user"}, {"type": "document", "relations": {
-		"owner": {"this": {}},
-		"writer": {"computedUserset": {"relation": "owner"}},
-		"admin": {"computedUserset": {"relation": "owner"}},
-		"member": {"computedUserset": {"relation": "writer"}}
-	}}]}`))
-	if err != nil {
-		t.Fatal(err)
+	relations := resolveAliases(map[string]string{
+		"owner":       "",
+		"writer":      "owner",
+		"admin":       "owner",
+		"member":      "writer",
+		"loopA":       "loopB",
+		"loopB":       "loopA",
+		"intoLoop":    "loopA",
+		"broken":      "missing",
+		"afterBroken": "broken",
+	})
+
+	want := map[string]relation{
+		"owner":       {final: "owner"},
+		"writer":      {aliasOf: "owner", final: "owner"},
+		"admin":       {aliasOf: "owner", final: "owner"},
+		"member":      {aliasOf: "writer", final: "owner"},
+		"loopA":       {aliasOf: "loopB"},
+		"loopB":       {aliasOf: "loopA"},
+		"intoLoop":    {aliasOf: "loopA"},
+		"broken":      {aliasOf: "missing"},
+		"afterBroken": {aliasOf: "broken"},
+	}
+	if !reflect.DeepEqual(want, relations) {
+		t.Fatalf("got %v, want %v", relations, want)
 	}
 
-	want := map[string]*resolvedRelation{
-		"owner":  {final: "owner", start: 0, end: 4},
-		"writer": {final: "owner", start: 1, end: 3},
-		"member": {final: "owner", start: 2, end: 3},
-		"admin":  {final: "owner", start: 3, end: 4},
+	tests := []struct {
+		from, target string
+		want         bool
+	}{
+		{"member", "member", true},
+		{"member", "writer", true},
+		{"member", "owner", true},
+		{"member", "admin", false},
+		{"admin", "writer", false},
+		{"owner", "writer", false},
 	}
 
-	if got := aliases.types["document"]; !reflect.DeepEqual(want, got) {
-		for name, relation := range got {
-			t.Logf("%-6s [%d, %d)", name, relation.start, relation.end)
+	for _, test := range tests {
+		if got := reaches(relations, test.from, test.target); got != test.want {
+			t.Fatalf("reaches(%s, %s) = %v, want %v", test.from, test.target, got, test.want)
 		}
-
-		t.Fatal("the walk no longer numbers the example as the resolvedRelation comment says")
 	}
 }

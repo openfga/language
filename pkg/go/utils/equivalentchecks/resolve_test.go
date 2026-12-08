@@ -36,7 +36,7 @@ func newAliases(t testing.TB, model string) *equivalentchecks.Aliases {
 	return aliases
 }
 
-func check(id string, context any) equivalentchecks.Check {
+func check(id string, context map[string]any) equivalentchecks.Check {
 	return equivalentchecks.Check{
 		CorrelationID: id,
 		User:          "user:anne",
@@ -46,7 +46,7 @@ func check(id string, context any) equivalentchecks.Check {
 	}
 }
 
-func checkWithConditionContext(id string, context any) equivalentchecks.Check {
+func checkWithConditionContext(id string, context map[string]any) equivalentchecks.Check {
 	c := check(id, nil)
 	c.ContextualTuples = []equivalentchecks.Tuple{{
 		User:      "user:anne",
@@ -66,10 +66,11 @@ func asIs(id, relation string, member int) equivalentchecks.Group {
 	return equivalentchecks.Group{CorrelationID: id, Relation: relation, Members: []int{member}, AsIs: true}
 }
 
-// nested returns depth objects, one inside the other, around the number 1.
-func nested(depth int) any {
-	var value any = 1
-	for range depth {
+// nested returns depth objects, one inside the other, around the number 1. Depth must be
+// at least 1.
+func nested(depth int) map[string]any {
+	value := map[string]any{"k": 1}
+	for range depth - 1 {
 		value = map[string]any{"k": value}
 	}
 
@@ -100,34 +101,28 @@ func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 	pointerCycle := new(any)
 	*pointerCycle = pointerCycle
 
-	values := map[string]any{
-		"NaN":                                 map[string]any{"x": math.NaN()},
-		"infinity":                            map[string]any{"x": math.Inf(-1)},
-		"a number too large":                  map[string]any{"x": json.Number("1e400")},
-		"a complex number":                    map[string]any{"x": complex(1, 2)},
-		"a channel":                           map[string]any{"x": make(chan int)},
-		"a function":                          map[string]any{"x": func() {}},
+	values := map[string]map[string]any{
+		"NaN":                                 {"x": math.NaN()},
+		"infinity":                            {"x": math.Inf(-1)},
+		"a number too large":                  {"x": json.Number("1e400")},
+		"a complex number":                    {"x": complex(1, 2)},
+		"a channel":                           {"x": make(chan int)},
+		"a function":                          {"x": func() {}},
 		"a map cycle":                         cycle,
-		"a pointer cycle":                     map[string]any{"x": pointerCycle},
+		"a pointer cycle":                     {"x": pointerCycle},
 		"nesting deeper than 100":             nested(101),
-		"time.Time":                           map[string]any{"at": time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
-		"json.RawMessage":                     json.RawMessage(`{"x": 1}`),
-		"json.RawMessage with a lone \\ud800": json.RawMessage(`{"x": "\ud800"}`),
-		"json.RawMessage in a map":            map[string]any{"x": json.RawMessage(`1`)},
-		"a struct":                            struct{ X int }{1},
-		"a pointer to a struct":               &struct{ X int }{1},
-		"a struct in a map":                   map[string]any{"x": struct{}{}},
-		"[]byte":                              map[string]any{"x": []byte("abc")},
-		"a MarshalJSON method in a map":       map[string]any{"x": []any{encodingPanics{}}},
-		"a MarshalText method in a map":       map[string]any{"x": textPanics("a")},
-		"a map with MarshalText keys":         map[textPanics]any{"x": 1},
-		"a map with int keys":                 map[int]any{1: "x"},
-		"invalid UTF-8 in a string":           map[string]any{"x": "\xff"},
-		"invalid UTF-8 in a key":              map[string]any{"\xff": 1},
-		"a list at the top level":             []any{"x"},
-		"a string at the top level":           "x",
-		"a number at the top level":           1,
-		"a boolean at the top level":          true,
+		"time.Time":                           {"at": time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
+		"json.RawMessage with a lone \\ud800": {"x": json.RawMessage(`"\ud800"`)},
+		"json.RawMessage in a map":            {"x": json.RawMessage(`1`)},
+		"a struct in a map":                   {"x": struct{ X int }{1}},
+		"a pointer to a struct in a map":      {"x": &struct{ X int }{1}},
+		"[]byte":                              {"x": []byte("abc")},
+		"a MarshalJSON method in a map":       {"x": []any{encodingPanics{}}},
+		"a MarshalText method in a map":       {"x": textPanics("a")},
+		"a map with MarshalText keys":         {"x": map[textPanics]any{"y": 1}},
+		"a map with int keys":                 {"x": map[int]any{1: "y"}},
+		"invalid UTF-8 in a string":           {"x": "\xff"},
+		"invalid UTF-8 in a key":              {"\xff": 1},
 	}
 
 	aliases := newAliases(t, documentModel)
@@ -248,7 +243,7 @@ func TestAValueThatCantBeComparedDoesNotStopOtherChecksMerging(t *testing.T) {
 	groups := newAliases(t, documentModel).Resolve([]equivalentchecks.Check{
 		check("a", map[string]any{"x": math.NaN()}),
 		check("b", nil),
-		checkWithConditionContext("c", make(chan int)),
+		checkWithConditionContext("c", map[string]any{"x": make(chan int)}),
 		check("d", nil),
 	})
 
@@ -450,37 +445,41 @@ func TestPlainValuesOfDifferentGoTypesAreComparedByTheirJSON(t *testing.T) {
 	type attributes map[name]any
 
 	one := 1
+	value := func(v any) map[string]any { return map[string]any{"v": v} }
 
 	groups := newAliases(t, documentModel).Resolve([]equivalentchecks.Check{
-		check("a", map[string]any{"x": 1, "list": []any{"a", 2}}),
-		check("b", map[string]any{"x": 1.0, "list": []any{"a", json.Number("2")}}),
-		check("c", &map[string]any{"x": int8(1), "list": [2]any{"a", uint(2)}}),
-		check("d", attributes{"x": &one, "list": []any{name("a"), float32(2)}}),
-		check("e", map[name]any{"list": []any{"a", 2}, "x": json.Number("1.0")}),
-		check("f", map[string]int{"x": 1}),
+		check("a", value(map[string]any{"x": 1, "list": []any{"a", 2}})),
+		check("b", value(map[string]any{"x": 1.0, "list": []any{"a", json.Number("2")}})),
+		check("c", value(&map[string]any{"x": int8(1), "list": [2]any{"a", uint(2)}})),
+		check("d", value(attributes{"x": &one, "list": []any{name("a"), float32(2)}})),
+		check("e", value(map[name]any{"list": []any{"a", 2}, "x": json.Number("1.0")})),
+		check("f", value(map[string]int{"x": 1})),
 	})
 
 	requireEqual(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1, 2, 3, 4), group("f", "viewer", 5)}, groups)
 }
 
-func TestContextThatEncodesToNullIsNoContext(t *testing.T) {
+func TestNilIsNoContextAndATypedNilValueIsNull(t *testing.T) {
 	t.Parallel()
 
 	groups := newAliases(t, documentModel).Resolve([]equivalentchecks.Check{
 		check("a", nil),
-		check("b", map[string]any(nil)),
-		check("c", (*map[string]any)(nil)),
-		check("d", map[string]any{}),
+		check("b", nil),
+		check("c", map[string]any{}),
+		checkWithConditionContext("d", nil),
 		checkWithConditionContext("e", nil),
-		checkWithConditionContext("f", map[string]any(nil)),
-		checkWithConditionContext("g", map[string]any{}),
+		checkWithConditionContext("f", map[string]any{}),
+		check("g", map[string]any{"x": nil}),
+		check("h", map[string]any{"x": map[string]any(nil)}),
+		check("i", map[string]any{"x": (*int)(nil)}),
 	})
 
 	requireEqual(t, []equivalentchecks.Group{
-		group("merged-1", "viewer", 0, 1, 2),
-		group("d", "viewer", 3),
-		group("merged-2", "viewer", 4, 5),
-		group("g", "viewer", 6),
+		group("merged-1", "viewer", 0, 1),
+		group("c", "viewer", 2),
+		group("merged-2", "viewer", 3, 4),
+		group("f", "viewer", 5),
+		group("merged-3", "viewer", 6, 7, 8),
 	}, groups)
 }
 
@@ -734,7 +733,7 @@ func checksForEveryRule() []equivalentchecks.Check {
 		return c
 	}
 
-	tuple := func(object string, context any) equivalentchecks.Tuple {
+	tuple := func(object string, context map[string]any) equivalentchecks.Tuple {
 		return equivalentchecks.Tuple{
 			User:      "user:anne",
 			Relation:  "viewer",
@@ -773,7 +772,7 @@ func TestResolveDoesNotChangeItsInput(t *testing.T) {
 
 	// NaN != NaN, so compare everything but the NaN check, whose context must still be
 	// the same map.
-	if nan := checks[3].Context.(map[string]any); len(nan) != 1 || !math.IsNaN(nan["x"].(float64)) {
+	if nan := checks[3].Context; len(nan) != 1 || !math.IsNaN(nan["x"].(float64)) {
 		t.Fatalf("the NaN context changed: %v", nan)
 	}
 
@@ -853,6 +852,8 @@ func TestNewAliasesRejectsInvalidModels(t *testing.T) {
 		"a null type definition":     `{"type_definitions": [null]}`,
 		"relations list":             `{"type_definitions": [{"type": "document", "relations": []}]}`,
 		"a computedUserset string":   `{"type_definitions": [{"type": "document", "relations": {"a": {"computedUserset": "b"}}}]}`,
+		"a computedUserset object that isn't a string":   `{"type_definitions": [{"type": "document", "relations": {"a": {"computedUserset": {"object": 1, "relation": "b"}}}}]}`,
+		"a computedUserset relation that isn't a string": `{"type_definitions": [{"type": "document", "relations": {"a": {"computedUserset": {"relation": 1}}}}]}`,
 	}
 
 	for name, model := range models {
@@ -919,7 +920,7 @@ func BenchmarkResolve(b *testing.B) {
 
 	checks := make([]equivalentchecks.Check, 0, 1000)
 	for i := range 1000 {
-		var context any
+		var context map[string]any
 		if i%4 == 0 {
 			context = map[string]any{"ip": "10.0.0.1", "time": json.Number("1735689600")}
 		}

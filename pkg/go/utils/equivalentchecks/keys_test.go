@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/openfga/language/pkg/go/equivalentchecks"
+	"github.com/openfga/language/pkg/go/utils/equivalentchecks"
 )
 
 // TestValuesThatCouldEncodeAlikeAreNotMerged pins how keys are encoded. Each pair holds

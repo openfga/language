@@ -2,7 +2,7 @@
 
 Releases are automated with [release-please](https://github.com/googleapis/release-please). This repo hosts three independently versioned packages: `pkg/go`, `pkg/js` and `pkg/java`.
 
-`pkg/go/equivalentchecks` is a separate Go module, so SDKs can import it without `pkg/go`'s requirements. It has no releases or tags of its own: SDKs pin it by commit hash.
+`pkg/go/utils/equivalentchecks` is a separate Go module, so SDKs can import it without `pkg/go`'s requirements. It has no releases or tags of its own: SDKs pin it by commit hash.
 
 ## Cutting a release
 

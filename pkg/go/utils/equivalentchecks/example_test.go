@@ -3,7 +3,7 @@ package equivalentchecks_test
 import (
 	"fmt"
 
-	"github.com/openfga/language/pkg/go/equivalentchecks"
+	"github.com/openfga/language/pkg/go/utils/equivalentchecks"
 )
 
 func ExampleAliases_Resolve() {

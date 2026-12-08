@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/openfga/language/pkg/go/equivalentchecks"
+	"github.com/openfga/language/pkg/go/utils/equivalentchecks"
 )
 
 // minSharedCases is how many cases the file had when this test was last changed, so a
@@ -50,7 +50,7 @@ type caseCondition struct {
 func TestSharedCases(t *testing.T) {
 	t.Parallel()
 
-	file, err := os.Open("../../../tests/data/equivalent-checks-cases.json")
+	file, err := os.Open("../../../../tests/data/equivalent-checks-cases.json")
 	requireNoError(t, err)
 
 	defer file.Close()

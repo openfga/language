@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/openfga/language/pkg/go/equivalentchecks"
+	"github.com/openfga/language/pkg/go/utils/equivalentchecks"
 )
 
 // resolveViewerAndCanView resolves a viewer check and a can_view check on the same object.

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openfga/language/pkg/go/equivalentchecks"
+	"github.com/openfga/language/pkg/go/utils/equivalentchecks"
 )
 
 // documentModel is define viewer: [user] and define can_view: viewer.

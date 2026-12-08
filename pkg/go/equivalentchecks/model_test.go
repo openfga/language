@@ -3,9 +3,8 @@ package equivalentchecks_test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/require"
 
 	"github.com/openfga/language/pkg/go/equivalentchecks"
 )
@@ -69,7 +68,7 @@ func TestModelKeysMustMatchExactly(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			require.Equal(t, test.want, resolveViewerAndCanView(t, test.model))
+			requireEqual(t, test.want, resolveViewerAndCanView(t, test.model))
 		})
 	}
 
@@ -77,10 +76,11 @@ func TestModelKeysMustMatchExactly(t *testing.T) {
 		t.Parallel()
 
 		aliases, err := equivalentchecks.NewAliases([]byte(`{"type_definitions": [{"Type": "document"}]}`))
-		require.ErrorContains(t, err, "type_definitions[0] has no type")
-		require.Nil(t, aliases)
+		if err == nil || !strings.Contains(err.Error(), "type_definitions[0] has no type") || aliases != nil {
+			t.Fatalf("got %v and error %v, want an error that type_definitions[0] has no type", aliases, err)
+		}
 
-		require.Equal(t, []equivalentchecks.Group{asIs("a", "viewer", 0), asIs("b", "can_view", 1)}, resolveViewerAndCanView(t,
+		requireEqual(t, []equivalentchecks.Group{asIs("a", "viewer", 0), asIs("b", "can_view", 1)}, resolveViewerAndCanView(t,
 			`{"type_definitions": [{"type": "user"}, {"type": "folder", "Type": "document", "relations": {
 				"viewer": {"this": {}},
 				"can_view": {"computedUserset": {"relation": "viewer"}}
@@ -133,7 +133,7 @@ func TestARepeatedModelKeyKeepsItsLastValue(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			require.Equal(t, test.want, resolveViewerAndCanView(t, test.model))
+			requireEqual(t, test.want, resolveViewerAndCanView(t, test.model))
 		})
 	}
 }

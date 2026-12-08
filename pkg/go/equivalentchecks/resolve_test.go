@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/openfga/language/pkg/go/equivalentchecks"
 )
 
@@ -33,7 +31,7 @@ func newAliases(t testing.TB, model string) *equivalentchecks.Aliases {
 	t.Helper()
 
 	aliases, err := equivalentchecks.NewAliases([]byte(model))
-	require.NoError(t, err)
+	requireNoError(t, err)
 
 	return aliases
 }
@@ -148,7 +146,7 @@ func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 				check("c", plain),
 				check("d", plain),
 			})
-			require.Equal(t, expected, groups)
+			requireEqual(t, expected, groups)
 		})
 
 		t.Run(name+" in a condition", func(t *testing.T) {
@@ -160,7 +158,7 @@ func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 				checkWithConditionContext("c", plain),
 				checkWithConditionContext("d", plain),
 			})
-			require.Equal(t, expected, groups)
+			requireEqual(t, expected, groups)
 		})
 	}
 }
@@ -171,10 +169,10 @@ func TestNestingUpTo100IsCompared(t *testing.T) {
 	aliases := newAliases(t, documentModel)
 
 	groups := aliases.Resolve([]equivalentchecks.Check{check("a", nested(100)), check("b", nested(100))})
-	require.Equal(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}, groups)
+	requireEqual(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}, groups)
 
 	groups = aliases.Resolve([]equivalentchecks.Check{check("a", nested(101)), check("b", nested(101))})
-	require.Equal(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}, groups)
+	requireEqual(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}, groups)
 }
 
 // contextWithValues returns a tree-shaped context with exactly count values (at least 2):
@@ -208,8 +206,8 @@ func TestAContextWithUpTo100000ValuesIsCompared(t *testing.T) {
 	}{{100_000, merged}, {100_001, separate}} {
 		context := contextWithValues(test.values)
 
-		require.Equal(t, test.want, aliases.Resolve([]equivalentchecks.Check{check("a", context), check("b", context)}))
-		require.Equal(t, test.want, aliases.Resolve([]equivalentchecks.Check{
+		requireEqual(t, test.want, aliases.Resolve([]equivalentchecks.Check{check("a", context), check("b", context)}))
+		requireEqual(t, test.want, aliases.Resolve([]equivalentchecks.Check{
 			checkWithConditionContext("a", context),
 			checkWithConditionContext("b", context),
 		}))
@@ -230,13 +228,13 @@ func TestAContextThatExpandsExponentiallyIsNotCompared(t *testing.T) {
 	aliases := newAliases(t, documentModel)
 	want := []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1), group("merged-1", "viewer", 2, 3)}
 
-	require.Equal(t, want, aliases.Resolve([]equivalentchecks.Check{
+	requireEqual(t, want, aliases.Resolve([]equivalentchecks.Check{
 		check("a", context),
 		check("b", context),
 		check("c", nil),
 		check("d", nil),
 	}))
-	require.Equal(t, want, aliases.Resolve([]equivalentchecks.Check{
+	requireEqual(t, want, aliases.Resolve([]equivalentchecks.Check{
 		checkWithConditionContext("a", context),
 		checkWithConditionContext("b", context),
 		checkWithConditionContext("c", nil),
@@ -254,7 +252,7 @@ func TestAValueThatCantBeComparedDoesNotStopOtherChecksMerging(t *testing.T) {
 		check("d", nil),
 	})
 
-	require.Equal(t, []equivalentchecks.Group{
+	requireEqual(t, []equivalentchecks.Group{
 		group("a", "viewer", 0),
 		group("merged-1", "viewer", 1, 3),
 		group("c", "viewer", 2),
@@ -292,9 +290,11 @@ func TestOnlyComparesValuesOfChecksThatCouldMerge(t *testing.T) {
 
 	// Comparing a large context allocates more, so the size of the values of checks that
 	// can't merge with another must not change how much Resolve allocates.
-	require.Less(t, allocations(shared(small)), allocations(shared(large)))
+	if fewer, more := allocations(shared(small)), allocations(shared(large)); fewer >= more {
+		t.Fatalf("comparing a large context made %d allocations, a small one %d", more, fewer)
+	}
 
-	require.Equal(t, allocations(unshared(small)), allocations(unshared(large)))
+	requireEqual(t, allocations(unshared(small)), allocations(unshared(large)))
 }
 
 func TestInvalidUTF8InAnIdentityIsSentAsIs(t *testing.T) {
@@ -349,7 +349,7 @@ func TestInvalidUTF8InAnIdentityIsSentAsIs(t *testing.T) {
 			a, b := newCheck("a"), newCheck("b")
 			groups := aliases.Resolve([]equivalentchecks.Check{a, b, check("c", nil), check("d", nil)})
 
-			require.Equal(t, []equivalentchecks.Group{
+			requireEqual(t, []equivalentchecks.Group{
 				asIs("a", a.Relation, 0),
 				asIs("b", b.Relation, 1),
 				group("merged-1", "viewer", 2, 3),
@@ -370,7 +370,7 @@ func TestAUsersetOnTheSameObjectAfterEncodingIsSentAsIs(t *testing.T) {
 		Object:        "document:\xfe",
 	}})
 
-	require.Equal(t, []equivalentchecks.Group{asIs("a", "can_view", 0)}, groups)
+	requireEqual(t, []equivalentchecks.Group{asIs("a", "can_view", 0)}, groups)
 }
 
 // Both users reach the server as user:U+FFFD, so the tuples repeat a user, relation and
@@ -394,7 +394,7 @@ func TestContextualTuplesThatRepeatAfterEncodingAreSentAsIs(t *testing.T) {
 
 	groups := newAliases(t, documentModel).Resolve([]equivalentchecks.Check{first, second})
 
-	require.Equal(t, []equivalentchecks.Group{asIs("a", "can_view", 0), asIs("b", "can_view", 1)}, groups)
+	requireEqual(t, []equivalentchecks.Group{asIs("a", "can_view", 0), asIs("b", "can_view", 1)}, groups)
 }
 
 func TestNumbersCompareAsDoubles(t *testing.T) {
@@ -434,9 +434,9 @@ func TestNumbersCompareAsDoubles(t *testing.T) {
 			})
 
 			if test.merge {
-				require.Equal(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}, groups)
+				requireEqual(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}, groups)
 			} else {
-				require.Equal(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}, groups)
+				requireEqual(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}, groups)
 			}
 		})
 	}
@@ -460,7 +460,7 @@ func TestPlainValuesOfDifferentGoTypesAreComparedByTheirJSON(t *testing.T) {
 		check("f", map[string]int{"x": 1}),
 	})
 
-	require.Equal(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1, 2, 3, 4), group("f", "viewer", 5)}, groups)
+	requireEqual(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1, 2, 3, 4), group("f", "viewer", 5)}, groups)
 }
 
 func TestContextThatEncodesToNullIsNoContext(t *testing.T) {
@@ -476,7 +476,7 @@ func TestContextThatEncodesToNullIsNoContext(t *testing.T) {
 		checkWithConditionContext("g", map[string]any{}),
 	})
 
-	require.Equal(t, []equivalentchecks.Group{
+	requireEqual(t, []equivalentchecks.Group{
 		group("merged-1", "viewer", 0, 1, 2),
 		group("d", "viewer", 3),
 		group("merged-2", "viewer", 4, 5),
@@ -494,7 +494,7 @@ func TestNoContextualTuplesDontMatchAnEmptyList(t *testing.T) {
 
 	groups := newAliases(t, documentModel).Resolve([]equivalentchecks.Check{check("a", nil), empty, alsoEmpty})
 
-	require.Equal(t, []equivalentchecks.Group{group("a", "viewer", 0), group("merged-1", "viewer", 1, 2)}, groups)
+	requireEqual(t, []equivalentchecks.Group{group("a", "viewer", 0), group("merged-1", "viewer", 1, 2)}, groups)
 }
 
 func TestALongAliasChainIsResolved(t *testing.T) {
@@ -516,7 +516,7 @@ func TestALongAliasChainIsResolved(t *testing.T) {
 			map[string]any{"type": "document", "relations": relations},
 		},
 	})
-	require.NoError(t, err)
+	requireNoError(t, err)
 
 	userset := func(id, userRelation, relation string) equivalentchecks.Check {
 		return equivalentchecks.Check{
@@ -536,7 +536,7 @@ func TestALongAliasChainIsResolved(t *testing.T) {
 		userset("c", "r0", "r5000"),
 	})
 
-	require.Equal(t, []equivalentchecks.Group{
+	requireEqual(t, []equivalentchecks.Group{
 		group("a", "r9999", 0),
 		asIs("b", "r0", 1),
 		group("c", "r9999", 2),
@@ -617,7 +617,7 @@ func TestSeveralAliasTrees(t *testing.T) {
 				expected = asIs("a", test.relation, 0)
 			}
 
-			require.Equal(t, []equivalentchecks.Group{expected}, groups)
+			requireEqual(t, []equivalentchecks.Group{expected}, groups)
 		})
 	}
 }
@@ -657,7 +657,7 @@ func TestRewritesThatOnlyLookLikeAliasesAreNotFollowed(t *testing.T) {
 			viewer.Relation = "viewer"
 
 			groups := newAliases(t, modelWithCanView(rewrite)).Resolve([]equivalentchecks.Check{viewer, check("b", nil)})
-			require.Equal(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "can_view", 1)}, groups)
+			requireEqual(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "can_view", 1)}, groups)
 		})
 	}
 }
@@ -678,7 +678,7 @@ func TestNullKeysCountAsAbsent(t *testing.T) {
 	viewer.Relation = "viewer"
 
 	groups := newAliases(t, model).Resolve([]equivalentchecks.Check{viewer, check("b", nil)})
-	require.Equal(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}, groups)
+	requireEqual(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}, groups)
 }
 
 func TestChainsThatLoopOrPointToAMissingRelationAreSentAsIs(t *testing.T) {
@@ -706,7 +706,7 @@ func TestChainsThatLoopOrPointToAMissingRelationAreSentAsIs(t *testing.T) {
 		}
 	}
 
-	require.Equal(t, expected, newAliases(t, model).Resolve(checks))
+	requireEqual(t, expected, newAliases(t, model).Resolve(checks))
 }
 
 func TestTheLastDefinitionOfATypeIsUsed(t *testing.T) {
@@ -722,7 +722,7 @@ func TestTheLastDefinitionOfATypeIsUsed(t *testing.T) {
 	]}`
 
 	groups := newAliases(t, model).Resolve([]equivalentchecks.Check{check("a", nil)})
-	require.Equal(t, []equivalentchecks.Group{group("a", "viewer", 0)}, groups)
+	requireEqual(t, []equivalentchecks.Group{group("a", "viewer", 0)}, groups)
 }
 
 // checksForEveryRule returns new checks, with new values, that hit every rule.
@@ -767,17 +767,19 @@ func TestResolveDoesNotChangeItsInput(t *testing.T) {
 	checks := checksForEveryRule()
 	groups := newAliases(t, documentModel).Resolve(checks)
 
-	require.Len(t, groups, 6)
+	if len(groups) != 6 {
+		t.Fatalf("got %d groups, want 6: %+v", len(groups), groups)
+	}
 
 	// NaN != NaN, so compare everything but the NaN check, whose context must still be
 	// the same map.
-	nan := checks[3].Context.(map[string]any)
-	require.Len(t, nan, 1)
-	require.True(t, math.IsNaN(nan["x"].(float64)), "the NaN context changed: %v", nan)
+	if nan := checks[3].Context.(map[string]any); len(nan) != 1 || !math.IsNaN(nan["x"].(float64)) {
+		t.Fatalf("the NaN context changed: %v", nan)
+	}
 
 	expected := checksForEveryRule()
 	checks[3].Context, expected[3].Context = nil, nil
-	require.Equal(t, expected, checks)
+	requireEqual(t, expected, checks)
 }
 
 func TestResolveIsDeterministic(t *testing.T) {
@@ -812,10 +814,12 @@ func TestResolveIsDeterministic(t *testing.T) {
 	}
 
 	first := newAliases(t, model.String()).Resolve(checks)
-	require.Less(t, len(first), len(checks), "nothing merged")
+	if len(first) >= len(checks) {
+		t.Fatalf("nothing merged: %d groups for %d checks", len(first), len(checks))
+	}
 
 	for range 20 {
-		require.Equal(t, first, newAliases(t, model.String()).Resolve(checks))
+		requireEqual(t, first, newAliases(t, model.String()).Resolve(checks))
 	}
 }
 
@@ -825,7 +829,9 @@ func TestResolveWithNoChecks(t *testing.T) {
 	aliases := newAliases(t, documentModel)
 
 	for _, checks := range [][]equivalentchecks.Check{nil, {}} {
-		require.Empty(t, aliases.Resolve(checks))
+		if groups := aliases.Resolve(checks); len(groups) != 0 {
+			t.Fatalf("got groups for no checks: %+v", groups)
+		}
 	}
 }
 
@@ -854,8 +860,9 @@ func TestNewAliasesRejectsInvalidModels(t *testing.T) {
 			t.Parallel()
 
 			aliases, err := equivalentchecks.NewAliases([]byte(model))
-			require.Error(t, err)
-			require.Nil(t, aliases)
+			if err == nil || aliases != nil {
+				t.Fatalf("got %v and error %v, want an error", aliases, err)
+			}
 		})
 	}
 }
@@ -864,7 +871,9 @@ func TestNewAliasesNamesTheTypeDefinitionWithoutAType(t *testing.T) {
 	t.Parallel()
 
 	_, err := equivalentchecks.NewAliases([]byte(`{"type_definitions": [{"type": "user"}, {"relations": {}}]}`))
-	require.ErrorContains(t, err, "type_definitions[1] has no type")
+	if err == nil || !strings.Contains(err.Error(), "type_definitions[1] has no type") {
+		t.Fatalf("got error %v, want one naming type_definitions[1]", err)
+	}
 }
 
 func TestAModelWithoutTypesSendsEverythingAsIs(t *testing.T) {
@@ -875,7 +884,7 @@ func TestAModelWithoutTypesSendsEverythingAsIs(t *testing.T) {
 			t.Parallel()
 
 			groups := newAliases(t, model).Resolve([]equivalentchecks.Check{check("a", nil), check("b", nil)})
-			require.Equal(t, []equivalentchecks.Group{asIs("a", "can_view", 0), asIs("b", "can_view", 1)}, groups)
+			requireEqual(t, []equivalentchecks.Group{asIs("a", "can_view", 0), asIs("b", "can_view", 1)}, groups)
 		})
 	}
 }
@@ -886,7 +895,7 @@ func TestTheZeroAliasesSendsEverythingAsIs(t *testing.T) {
 	var aliases equivalentchecks.Aliases
 
 	groups := aliases.Resolve([]equivalentchecks.Check{check("a", nil)})
-	require.Equal(t, []equivalentchecks.Group{asIs("a", "can_view", 0)}, groups)
+	requireEqual(t, []equivalentchecks.Group{asIs("a", "can_view", 0)}, groups)
 }
 
 func BenchmarkResolve(b *testing.B) {

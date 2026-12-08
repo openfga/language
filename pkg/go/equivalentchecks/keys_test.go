@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/openfga/language/pkg/go/equivalentchecks"
 )
 
@@ -36,14 +34,14 @@ func TestValuesThatCouldEncodeAlikeAreNotMerged(t *testing.T) {
 			t.Parallel()
 
 			a, b := decodeObject(t, test.a), decodeObject(t, test.b)
-			require.Equal(t, separate, aliases.Resolve([]equivalentchecks.Check{check("a", a), check("b", b)}))
+			requireEqual(t, separate, aliases.Resolve([]equivalentchecks.Check{check("a", a), check("b", b)}))
 		})
 
 		t.Run(test.name+" in a condition", func(t *testing.T) {
 			t.Parallel()
 
 			a, b := decodeObject(t, test.a), decodeObject(t, test.b)
-			require.Equal(t, separate, aliases.Resolve([]equivalentchecks.Check{
+			requireEqual(t, separate, aliases.Resolve([]equivalentchecks.Check{
 				checkWithConditionContext("a", a),
 				checkWithConditionContext("b", b),
 			}))
@@ -58,7 +56,7 @@ func TestValuesThatCouldEncodeAlikeAreNotMerged(t *testing.T) {
 		second := check("b", nil)
 		second.ContextualTuples = []equivalentchecks.Tuple{{User: "user:a", Relation: "bc", Object: "document:1"}}
 
-		require.Equal(t, separate, aliases.Resolve([]equivalentchecks.Check{first, second}))
+		requireEqual(t, separate, aliases.Resolve([]equivalentchecks.Check{first, second}))
 	})
 }
 
@@ -66,7 +64,7 @@ func decodeObject(t *testing.T, text string) map[string]any {
 	t.Helper()
 
 	var object map[string]any
-	require.NoError(t, json.Unmarshal([]byte(text), &object))
+	requireNoError(t, json.Unmarshal([]byte(text), &object))
 
 	return object
 }

@@ -6,6 +6,9 @@ on:
     tags:
       - "pkg/java/v*"
 
+permissions:
+  contents: read
+
 jobs:
   test:
     permissions:

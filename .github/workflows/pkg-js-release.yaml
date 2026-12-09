@@ -9,6 +9,9 @@ on:
 env:
   TARGET_NODE_VERSION: '24.x'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     permissions:

@@ -38,11 +38,13 @@
 //     conditions: the answer can depend on which one the server reads first.
 //     https://github.com/openfga/openfga/pull/3410 makes the server reject them, but
 //     servers without it accept them.
+//   - A check with more than 100 contextual tuples, which the server rejects anyway.
 //   - A check whose user, relation or object, or a contextual tuple's user, relation,
 //     object or condition name, isn't valid UTF-8. JSON encoding turns invalid UTF-8 into
 //     U+FFFD, so two different strings could reach the server as the same one.
 //
-// Read each model once with [NewAliases] and keep the result. It reads only
+// Read each model once with [NewAliases] and keep the result. Send the checks with the same
+// authorization model ID: the aliases hold only for the model that was read. It reads only
 // type_definitions[].type and type_definitions[].relations, where each relation is a
 // userset with this, computedUserset, tupleToUserset, union, intersection or difference.
 // Keys must match exactly, so "Type" isn't type. Other keys are ignored, a key set to null

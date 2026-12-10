@@ -9,6 +9,9 @@ import (
 // mergedIDPrefix starts the correlation ID of a merged group, followed by its number.
 const mergedIDPrefix = "merged-"
 
+// maxContextualTuples is the most contextual tuples the server accepts on a check.
+const maxContextualTuples = 100
+
 // Check is one check of a BatchCheck call.
 type Check struct {
 	CorrelationID string
@@ -237,8 +240,8 @@ func (a *Aliases) finalRelation(check *Check) (string, bool) {
 		}
 	}
 
-	// The answer can depend on which repeated tuple the server reads first.
-	if repeatsATuple(check.ContextualTuples) {
+	// The server rejects more tuples, and the answer can depend on which repeat it reads first.
+	if len(check.ContextualTuples) > maxContextualTuples || repeatsATuple(check.ContextualTuples) {
 		return "", false
 	}
 
@@ -266,8 +269,8 @@ func validUTF8(check *Check) bool {
 	return true
 }
 
-// repeatsATuple reports whether two tuples share a user, relation and object. The server
-// allows at most 100 per check, so a nested loop is enough.
+// repeatsATuple reports whether two tuples share a user, relation and object. It gets at most
+// maxContextualTuples, so a nested loop is enough.
 func repeatsATuple(tuples []Tuple) bool {
 	for i := range tuples {
 		for j := i + 1; j < len(tuples); j++ {

@@ -92,6 +92,27 @@ func (textPanics) MarshalText() ([]byte, error) {
 	panic("MarshalText was called")
 }
 
+// jsonInt is an int, which could be compared, with its own MarshalJSON.
+type jsonInt int
+
+func (jsonInt) MarshalJSON() ([]byte, error) {
+	panic("MarshalJSON was called")
+}
+
+// pointerJSONInt has MarshalJSON on its pointer, which json.Marshal calls for a list item.
+type pointerJSONInt int
+
+func (*pointerJSONInt) MarshalJSON() ([]byte, error) {
+	panic("MarshalJSON was called")
+}
+
+// pointerTextInt is like pointerJSONInt, for MarshalText.
+type pointerTextInt int
+
+func (*pointerTextInt) MarshalText() ([]byte, error) {
+	panic("MarshalText was called")
+}
+
 func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 	t.Parallel()
 
@@ -102,27 +123,30 @@ func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 	*pointerCycle = pointerCycle
 
 	values := map[string]map[string]any{
-		"NaN":                                 {"x": math.NaN()},
-		"infinity":                            {"x": math.Inf(-1)},
-		"a number too large":                  {"x": json.Number("1e400")},
-		"a complex number":                    {"x": complex(1, 2)},
-		"a channel":                           {"x": make(chan int)},
-		"a function":                          {"x": func() {}},
-		"a map cycle":                         cycle,
-		"a pointer cycle":                     {"x": pointerCycle},
-		"nesting deeper than 100":             nested(101),
-		"time.Time":                           {"at": time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
-		"json.RawMessage with a lone \\ud800": {"x": json.RawMessage(`"\ud800"`)},
-		"json.RawMessage in a map":            {"x": json.RawMessage(`1`)},
-		"a struct in a map":                   {"x": struct{ X int }{1}},
-		"a pointer to a struct in a map":      {"x": &struct{ X int }{1}},
-		"[]byte":                              {"x": []byte("abc")},
-		"a MarshalJSON method in a map":       {"x": []any{encodingPanics{}}},
-		"a MarshalText method in a map":       {"x": textPanics("a")},
-		"a map with MarshalText keys":         {"x": map[textPanics]any{"y": 1}},
-		"a map with int keys":                 {"x": map[int]any{1: "y"}},
-		"invalid UTF-8 in a string":           {"x": "\xff"},
-		"invalid UTF-8 in a key":              {"\xff": 1},
+		"NaN":                                    {"x": math.NaN()},
+		"infinity":                               {"x": math.Inf(-1)},
+		"a number too large":                     {"x": json.Number("1e400")},
+		"a complex number":                       {"x": complex(1, 2)},
+		"a channel":                              {"x": make(chan int)},
+		"a function":                             {"x": func() {}},
+		"a map cycle":                            cycle,
+		"a pointer cycle":                        {"x": pointerCycle},
+		"nesting deeper than 100":                nested(101),
+		"time.Time":                              {"at": time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
+		"json.RawMessage with a lone \\ud800":    {"x": json.RawMessage(`"\ud800"`)},
+		"json.RawMessage in a map":               {"x": json.RawMessage(`1`)},
+		"a struct in a map":                      {"x": struct{ X int }{1}},
+		"a pointer to a struct in a map":         {"x": &struct{ X int }{1}},
+		"[]byte":                                 {"x": []byte("abc")},
+		"a MarshalJSON method in a map":          {"x": []any{encodingPanics{}}},
+		"a MarshalText method in a map":          {"x": textPanics("a")},
+		"a map with MarshalText keys":            {"x": map[textPanics]any{"y": 1}},
+		"a map with int keys":                    {"x": map[int]any{1: "y"}},
+		"an int with MarshalJSON":                {"x": jsonInt(1)},
+		"a list with MarshalJSON on the pointer": {"x": []pointerJSONInt{1}},
+		"a list with MarshalText on the pointer": {"x": []pointerTextInt{1}},
+		"invalid UTF-8 in a string":              {"x": "\xff"},
+		"invalid UTF-8 in a key":                 {"\xff": 1},
 	}
 
 	aliases := newAliases(t, documentModel)
@@ -941,4 +965,27 @@ func BenchmarkResolve(b *testing.B) {
 	for b.Loop() {
 		aliases.Resolve(checks)
 	}
+}
+
+func TestACheckWithMoreThan100ContextualTuplesIsSentAsIs(t *testing.T) {
+	t.Parallel()
+
+	withTuples := func(id string, count int) equivalentchecks.Check {
+		c := check(id, nil)
+		for i := range count {
+			c.ContextualTuples = append(c.ContextualTuples, equivalentchecks.Tuple{
+				User: "user:anne", Relation: "viewer", Object: fmt.Sprintf("document:%d", i+2),
+			})
+		}
+
+		return c
+	}
+
+	checks := []equivalentchecks.Check{withTuples("a", 100), withTuples("b", 100), withTuples("c", 101), withTuples("d", 101)}
+
+	requireEqual(t, []equivalentchecks.Group{
+		group("merged-1", "viewer", 0, 1),
+		asIs("c", "can_view", 2),
+		asIs("d", "can_view", 3),
+	}, newAliases(t, documentModel).Resolve(checks))
 }

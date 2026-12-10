@@ -798,6 +798,29 @@
       metadata:
         symbol: "user"
         errorType: duplicated-error
+- name: a type declared again without relations drops the relations declared before
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type group
+      relations
+        define member: [user]
+    type group
+    type document
+      relations
+        define viewer: [group#member]
+  expected_errors:
+    - msg: "`member` is not a valid relation for `group`."
+      line:
+        start: 9
+        end: 9
+      column:
+        start: 20
+        end: 32
+      metadata:
+        symbol: "group#member"
+        errorType: invalid-relation-type
 - name: duplicate type in relations
   dsl: |
     model
@@ -2592,6 +2615,187 @@
       column:
         start: 20
         end: 25
+      metadata:
+        symbol: "ghost"
+        errorType: invalid-type
+- name: a from inside a relation name is not taken for the from keyword
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type document
+      relations
+        define parent: [document] or member
+        define member: [user]
+        define from_parent: member from parent
+  expected_errors:
+    - msg: "`parent` relation used inside from allows only direct relation."
+      line:
+        start: 7
+        end: 7
+      column:
+        start: 36
+        end: 42
+      metadata:
+        symbol: "parent"
+        errorType: tupleuserset-not-direct
+- name: a relation name that starts with the from operand is not taken for it
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type folder
+      relations
+        define owner: [user]
+    type document
+      relations
+        define parent.org: [folder]
+        define parent/team: [folder]
+        define parent: [folder] or parent.org
+        define viewer: owner from parent.org or owner from parent/team or owner from parent
+  expected_errors:
+    - msg: "`parent` relation used inside from allows only direct relation."
+      line:
+        start: 11
+        end: 11
+      column:
+        start: 81
+        end: 87
+      metadata:
+        symbol: "parent"
+        errorType: tupleuserset-not-direct
+# The case below uses literal tab separators in owner\tfrom\tparent. Keep the
+# tabs when editing.
+- name: a from clause separated by tabs is located with its operands
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type document
+      relations
+        define owner: [user]
+        define viewer: owner	from	parent
+  expected_errors:
+    - msg: "`parent` is not a valid relation for `document`."
+      line:
+        start: 6
+        end: 6
+      column:
+        start: 19
+        end: 36
+      metadata:
+        symbol: "owner from parent"
+        errorType: invalid-relation-type
+- name: a from clause separated by several spaces spans them
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type document
+      relations
+        define owner: [user]
+        define viewer: owner  from   parent
+  expected_errors:
+    - msg: "`parent` is not a valid relation for `document`."
+      line:
+        start: 6
+        end: 6
+      column:
+        start: 19
+        end: 39
+      metadata:
+        symbol: "owner from parent"
+        errorType: invalid-relation-type
+- name: a name joined by a hyphen does not hold the symbol
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define view: [user]
+        define can-view: [user]
+        define reader: can-view or view or view
+  expected_errors:
+    - msg: "the partial relation definition `view` is a duplicate in the relation `reader`."
+      line:
+        start: 7
+        end: 7
+      column:
+        start: 31
+        end: 35
+      metadata:
+        symbol: "view"
+        errorType: duplicated-error
+- name: a name joined by a dot or a slash does not hold the symbol
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define view: [user]
+        define view.all: [user]
+        define view/team: [user]
+        define reader: view.all or view/team or view or view
+  expected_errors:
+    - msg: "the partial relation definition `view` is a duplicate in the relation `reader`."
+      line:
+        start: 8
+        end: 8
+      column:
+        start: 44
+        end: 48
+      metadata:
+        symbol: "view"
+        errorType: duplicated-error
+- name: a from clause is not found inside a longer name
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define co-owner: [user]
+        define owner: [user]
+        define viewer: co-owner from parent or owner from parent
+  expected_errors:
+    - msg: "`parent` is not a valid relation for `doc`."
+      line:
+        start: 7
+        end: 7
+      column:
+        start: 19
+        end: 39
+      metadata:
+        symbol: "co-owner from parent"
+        errorType: invalid-relation-type
+    - msg: "`parent` is not a valid relation for `doc`."
+      line:
+        start: 7
+        end: 7
+      column:
+        start: 43
+        end: 60
+      metadata:
+        symbol: "owner from parent"
+        errorType: invalid-relation-type
+- name: a type restriction after a wildcard is found after the colon
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define viewer: [user:*, ghost]
+  expected_errors:
+    - msg: "`ghost` is not a valid type."
+      line:
+        start: 5
+        end: 5
+      column:
+        start: 28
+        end: 33
       metadata:
         symbol: "ghost"
         errorType: invalid-type

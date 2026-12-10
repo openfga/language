@@ -1,0 +1,47 @@
+[
+  {
+    "msg": "the partial relation definition `owner` is a duplicate in the relation `viewer`.",
+    "file": "ext.fga",
+    "line": {
+      "start": 4,
+      "end": 4
+    },
+    "column": {
+      "start": 19,
+      "end": 24
+    },
+    "metadata": {
+      "errorType": "duplicated-error"
+    }
+  },
+  {
+    "msg": "the partial relation definition `owner` is a duplicate in the relation `editor`.",
+    "file": "ext.fga",
+    "line": {
+      "start": 5,
+      "end": 5
+    },
+    "column": {
+      "start": 19,
+      "end": 24
+    },
+    "metadata": {
+      "errorType": "duplicated-error"
+    }
+  },
+  {
+    "msg": "the type restriction `user` is a duplicate in the relation `commenter`.",
+    "file": "ext.fga",
+    "line": {
+      "start": 6,
+      "end": 6
+    },
+    "column": {
+      "start": 23,
+      "end": 27
+    },
+    "metadata": {
+      "errorType": "duplicated-error"
+    }
+  }
+]

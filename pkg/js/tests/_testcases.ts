@@ -8,6 +8,7 @@ import {
   ModelValidationSingleError,
 } from "../errors";
 import { ModuleFile } from "../transformer";
+import { Tuple } from "../util/equivalent-checks";
 import { ErrorObject } from "ajv";
 
 interface ValidTestCase {
@@ -66,6 +67,22 @@ interface ModuleTestCase extends ValidTestCase {
   dslWithSourceInfo?: string;
   expected_modules?: string[];
   expected_errors?: BaseError[];
+}
+
+interface EquivalentChecksCheck {
+  id: string;
+  user: string;
+  relation: string;
+  object: string;
+  context?: object;
+  contextual_tuples?: Tuple[];
+}
+
+interface EquivalentChecksTestCase {
+  name: string;
+  model: object;
+  checks: EquivalentChecksCheck[];
+  expected_sent: (EquivalentChecksCheck & { for: string[] })[];
 }
 
 interface MultipleInvalidStoreTestCase {
@@ -261,4 +278,10 @@ export function loadStoreTestCases(): MultipleInvalidStoreTestCase[] {
   }
 
   return errors;
+}
+
+export function loadEquivalentChecksTestCases(): EquivalentChecksTestCase[] {
+  return JSON.parse(
+    fs.readFileSync(path.join(__dirname, "../../../tests", "data", "equivalent-checks-cases.json"), "utf-8"),
+  ).cases as EquivalentChecksTestCase[];
 }

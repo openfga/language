@@ -989,3 +989,22 @@ describe("reaches", () => {
     expect(reaches(relations, from, target)).toBe(want);
   });
 });
+
+describe("more than 100 contextual tuples", () => {
+  it("sends the check as is, since the server rejects it", () => {
+    const tuples = (count: number): Tuple[] =>
+      Array.from({ length: count }, (_, index) => ({
+        user: "user:anne",
+        relation: "viewer",
+        object: `document:${index + 2}`,
+      }));
+    const checks = [
+      check("a", { contextualTuples: tuples(100) }),
+      check("b", { contextualTuples: tuples(100) }),
+      check("c", { contextualTuples: tuples(101) }),
+      check("d", { contextualTuples: tuples(101) }),
+    ];
+
+    expect(resolve(checks)).toEqual(["merged-1 viewer a,b", "c can_view c (as is)", "d can_view d (as is)"]);
+  });
+});

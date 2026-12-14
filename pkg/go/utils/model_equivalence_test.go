@@ -1,6 +1,7 @@
 package utils_test
 
 import (
+	"strings"
 	"testing"
 
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
@@ -211,6 +212,26 @@ condition in_office(ip: ipaddress) {
 `,
 			equivalent: false,
 		},
+		{
+			name:       "wildcard dropped",
+			dsl:        strings.Replace(baseModel, "[user, user:*]", "[user]", 1),
+			equivalent: false,
+		},
+		{
+			name:       "condition dropped from a type restriction",
+			dsl:        strings.Replace(baseModel, "group#member with in_office", "group#member", 1),
+			equivalent: false,
+		},
+		{
+			name:       "condition parameter type changed",
+			dsl:        strings.Replace(baseModel, "ip: ipaddress", "ip: string", 1),
+			equivalent: false,
+		},
+		{
+			name:       "schema version changed",
+			dsl:        strings.Replace(baseModel, "schema 1.1", "schema 1.2", 1),
+			equivalent: false,
+		},
 	}
 
 	base, err := transformer.TransformDSLToProto(baseModel)
@@ -229,7 +250,7 @@ condition in_office(ip: ipaddress) {
 	}
 }
 
-func TestAreModelsEquivalentIgnoresIDAndSourceInfo(t *testing.T) {
+func TestAreModelsEquivalentIgnoresIDAndEmptyMetadata(t *testing.T) {
 	t.Parallel()
 
 	model1, err := transformer.TransformDSLToProto(baseModel)
@@ -246,12 +267,52 @@ func TestAreModelsEquivalentIgnoresIDAndSourceInfo(t *testing.T) {
 			typeDef.Metadata = &openfgav1.Metadata{}
 		}
 
-		typeDef.Metadata.Module = "documents"
-		typeDef.Metadata.SourceInfo = &openfgav1.SourceInfo{File: "documents.fga"}
+		typeDef.Metadata.SourceInfo = &openfgav1.SourceInfo{}
+	}
+
+	for _, condition := range model2.GetConditions() {
+		condition.Metadata = &openfgav1.ConditionMetadata{}
 	}
 
 	require.True(t, utils.AreModelsEquivalent(model1, model2))
 	require.NotEqual(t, model1.GetId(), model2.GetId(), "the models passed in must not be changed")
+}
+
+func TestAreModelsEquivalentComparesModulesAndFiles(t *testing.T) {
+	t.Parallel()
+
+	withModule := func(module, file string) *openfgav1.AuthorizationModel {
+		model, err := transformer.TransformDSLToProto(baseModel)
+		require.NoError(t, err)
+
+		for _, typeDef := range model.GetTypeDefinitions() {
+			if typeDef.GetMetadata() == nil {
+				typeDef.Metadata = &openfgav1.Metadata{}
+			}
+
+			typeDef.Metadata.Module = module
+			typeDef.Metadata.SourceInfo = &openfgav1.SourceInfo{File: file}
+		}
+
+		return model
+	}
+
+	core := withModule("core", "core.fga")
+
+	require.True(t, utils.AreModelsEquivalent(core, withModule("core", "core.fga")))
+	require.False(t, utils.AreModelsEquivalent(core, withModule("docs", "docs.fga")), "module renamed")
+	require.False(t, utils.AreModelsEquivalent(core, withModule("core", "docs.fga")), "type moved to another file")
+
+	relationMoved := withModule("core", "core.fga")
+	relationMoved.GetTypeDefinitions()[2].GetMetadata().GetRelations()["viewer"].Module = "docs"
+	require.False(t, utils.AreModelsEquivalent(core, relationMoved), "relation moved to another module")
+
+	conditionMoved := withModule("core", "core.fga")
+	conditionMoved.GetConditions()["in_office"].Metadata = &openfgav1.ConditionMetadata{
+		Module:     "docs",
+		SourceInfo: &openfgav1.SourceInfo{File: "docs.fga"},
+	}
+	require.False(t, utils.AreModelsEquivalent(core, conditionMoved), "condition moved to another module")
 }
 
 func TestAreModelsEquivalentKeepsExclusionOrder(t *testing.T) {

@@ -64,6 +64,7 @@ This repo contains everything needed to interact with the OpenFGA Authorization 
 | Schema 1.2 (Modular Models)                           | ✅                                                                     | ✅                                                                                                      | ✅           |
 | Semantic Model Validations                            | ❌ (planned, see [#99](https://github.com/openfga/language/issues/99)) | ✅                                                                                                      | ✅           |
 | Graphing & Utility Methods                            | ❌ (planned)                                                           | ❌ (planned)                                                                                            | ❌ (planned) |
+| Model Equivalence (`AreModelsEquivalent`)             | ✅                                                                     | ❌ (planned, see [#765](https://github.com/openfga/language/issues/765))                                | ❌ (planned) |
 
 ## CLI
 

@@ -17,7 +17,10 @@ import (
 // - the model IDs
 // - the order of type definitions, of directly related user types and of the children of a union or intersection
 // - how unions and intersections are nested, e.g. `a or (b or c)` is equivalent to `a or b or c`
-// - module and source file information, so moving a type to another module or file does not make a model different
+// - empty metadata, module and source file fields
+//
+// Module and source file names that are set are compared, so moving a type, relation or condition to another module
+// or file makes the models different and the model gets written again.
 // - leading and trailing whitespace in condition expressions
 //
 // The order of the base and subtracted sets of an exclusion (`but not`) is kept, since swapping them changes the
@@ -50,7 +53,7 @@ func normalizeModel(model *openfgav1.AuthorizationModel) *openfgav1.Authorizatio
 
 	for _, condition := range normalized.GetConditions() {
 		condition.Expression = strings.TrimSpace(condition.GetExpression())
-		condition.Metadata = nil
+		condition.Metadata = normalizeConditionMetadata(condition.GetMetadata())
 	}
 
 	return normalized
@@ -65,9 +68,6 @@ func normalizeTypeMetadata(metadata *openfgav1.Metadata) *openfgav1.Metadata {
 
 	for relation, relationMetadata := range metadata.GetRelations() {
 		userTypes := relationMetadata.GetDirectlyRelatedUserTypes()
-		if len(userTypes) == 0 {
-			continue
-		}
 
 		slices.SortFunc(userTypes, func(a, b *openfgav1.RelationReference) int {
 			return compareProtos(a, b)
@@ -76,14 +76,56 @@ func normalizeTypeMetadata(metadata *openfgav1.Metadata) *openfgav1.Metadata {
 			return proto.Equal(a, b)
 		})
 
-		relations[relation] = &openfgav1.RelationMetadata{DirectlyRelatedUserTypes: userTypes}
+		normalized := &openfgav1.RelationMetadata{
+			Module:     relationMetadata.GetModule(),
+			SourceInfo: normalizeSourceInfo(relationMetadata.GetSourceInfo()),
+		}
+		if len(userTypes) > 0 {
+			normalized.DirectlyRelatedUserTypes = userTypes
+		}
+
+		if proto.Size(normalized) > 0 {
+			relations[relation] = normalized
+		}
 	}
 
-	if len(relations) == 0 {
+	normalized := &openfgav1.Metadata{
+		Module:     metadata.GetModule(),
+		SourceInfo: normalizeSourceInfo(metadata.GetSourceInfo()),
+	}
+	if len(relations) > 0 {
+		normalized.Relations = relations
+	}
+
+	if proto.Size(normalized) == 0 {
 		return nil
 	}
 
-	return &openfgav1.Metadata{Relations: relations}
+	return normalized
+}
+
+// normalizeConditionMetadata keeps the module and file name of a condition, so moving it to another module or file
+// still makes the models different.
+func normalizeConditionMetadata(metadata *openfgav1.ConditionMetadata) *openfgav1.ConditionMetadata {
+	normalized := &openfgav1.ConditionMetadata{
+		Module:     metadata.GetModule(),
+		SourceInfo: normalizeSourceInfo(metadata.GetSourceInfo()),
+	}
+
+	if proto.Size(normalized) == 0 {
+		return nil
+	}
+
+	return normalized
+}
+
+// normalizeSourceInfo keeps only the file name, and drops the source info when it has none.
+func normalizeSourceInfo(sourceInfo *openfgav1.SourceInfo) *openfgav1.SourceInfo {
+	if sourceInfo.GetFile() == "" {
+		return nil
+	}
+
+	return &openfgav1.SourceInfo{File: sourceInfo.GetFile()}
 }
 
 // normalizeUserset flattens nested unions and intersections, sorts their children and replaces a union or

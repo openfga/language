@@ -143,6 +143,18 @@ describe("published JSON schemas", () => {
       expect(validate({ tests: [{ check: [{ user: "user:anne", objects: [], assertions }] }] })).toBe(false);
     });
 
+    it("rejects fields the CLI doesn't know in list_objects and list_users", () => {
+      const listObjects = { user: "user:anne", type: "document", relation: "viewer", assertions: { viewer: [] } };
+      expect(validate({ tests: [{ list_objects: [listObjects] }] })).toBe(false);
+      const listUsers = (filter: object) => ({
+        tests: [
+          { list_users: [{ object: "document:a", user_filter: [filter], assertions: { viewer: { users: [] } } }] },
+        ],
+      });
+      expect(validate(listUsers({ type: "group", relaton: "member" }))).toBe(false);
+      expect(validate(listUsers({ type: "group", relation: "member" }))).toBe(true);
+    });
+
     it("requires a user and an object in a check", () => {
       expect(validate({ tests: [{ check: [{ object: "document:roadmap", assertions: { viewer: true } }] }] })).toBe(
         false,
@@ -173,7 +185,7 @@ describe("published JSON schemas", () => {
       type_definitions: [{ type: "user" }, { type: "document", relations }],
     });
 
-    it("accepts the snake_case rewrite names the API also takes", () => {
+    it("rejects the snake_case rewrite names fga model write and the transformers don't read", () => {
       expect(
         validate(
           model({
@@ -183,7 +195,34 @@ describe("published JSON schemas", () => {
             },
           }),
         ),
+      ).toBe(false);
+      expect(
+        validate(
+          model({
+            parent: { this: {} },
+            viewer: { tupleToUserset: { tupleset: { relation: "parent" }, computed_userset: { relation: "viewer" } } },
+          }),
+        ),
+      ).toBe(false);
+    });
+
+    it("rejects a union or intersection with an empty child list", () => {
+      expect(validate(model({ viewer: { union: { child: [] } } }))).toBe(false);
+      expect(validate(model({ viewer: { intersection: { child: [] } } }))).toBe(false);
+    });
+
+    it("requires a condition expression and parameter type names", () => {
+      const withCondition = (condition: Record<string, unknown>) => ({
+        ...model({ viewer: { this: {} } }),
+        conditions: { in_office: { name: "in_office", ...condition } },
+      });
+      expect(
+        validate(
+          withCondition({ expression: 'ip == "127.0.0.1"', parameters: { ip: { type_name: "TYPE_NAME_IPADDRESS" } } }),
+        ),
       ).toBe(true);
+      expect(validate(withCondition({ parameters: { ip: { type_name: "TYPE_NAME_IPADDRESS" } } }))).toBe(false);
+      expect(validate(withCondition({ expression: "true", parameters: { ip: {} } }))).toBe(false);
     });
 
     it("rejects an intersection without its child list", () => {

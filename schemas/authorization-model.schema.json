@@ -39,7 +39,8 @@
         }
       },
       "required": [
-        "name"
+        "name",
+        "expression"
       ],
       "type": "object"
     },
@@ -112,6 +113,9 @@
           ]
         }
       },
+      "required": [
+        "type_name"
+      ],
       "type": "object"
     },
     "difference": {
@@ -299,27 +303,8 @@
     },
     "tupleToUserset": {
       "additionalProperties": false,
-      "allOf": [
-        {
-          "oneOf": [
-            {
-              "required": [
-                "computedUserset"
-              ]
-            },
-            {
-              "required": [
-                "computed_userset"
-              ]
-            }
-          ]
-        }
-      ],
       "properties": {
         "computedUserset": {
-          "$ref": "#/definitions/objectRelation"
-        },
-        "computed_userset": {
           "$ref": "#/definitions/objectRelation"
         },
         "tupleset": {
@@ -327,7 +312,8 @@
         }
       },
       "required": [
-        "tupleset"
+        "tupleset",
+        "computedUserset"
       ],
       "type": "object"
     },
@@ -374,9 +360,6 @@
         "computedUserset": {
           "$ref": "#/definitions/objectRelation"
         },
-        "computed_userset": {
-          "$ref": "#/definitions/objectRelation"
-        },
         "difference": {
           "$ref": "#/definitions/difference"
         },
@@ -387,9 +370,6 @@
           "$ref": "#/definitions/directUserset"
         },
         "tupleToUserset": {
-          "$ref": "#/definitions/tupleToUserset"
-        },
-        "tuple_to_userset": {
           "$ref": "#/definitions/tupleToUserset"
         },
         "union": {
@@ -405,6 +385,7 @@
           "items": {
             "$ref": "#/definitions/userset"
           },
+          "minItems": 1,
           "type": "array"
         }
       },

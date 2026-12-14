@@ -152,10 +152,6 @@
                   "pattern": "^(?:[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*#[^:#@\\*\\s]{1,50}|(?=\\S{2,256}$)[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*|[^:#@\\*\\s]{1,254}:\\*)$",
                   "description": "the user"
                 },
-                "relation": {
-                  "type": "string",
-                  "pattern": "^[^:#@\\*\\s]{1,50}$"
-                },
                 "type": {
                   "type": "string",
                   "pattern": "^[^:#@\\*\\s]{1,254}$",
@@ -198,6 +194,7 @@
                   "type": "array",
                   "items": {
                     "type": "object",
+                    "additionalProperties": false,
                     "required": [
                       "type"
                     ],

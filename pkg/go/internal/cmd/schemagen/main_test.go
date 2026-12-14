@@ -88,15 +88,36 @@ func TestUsersetRewritesAreNotNullable(t *testing.T) {
 	}
 }
 
-func TestTupleToUsersetRequiresTheComputedUsersetUnderEitherName(t *testing.T) {
+func TestTupleToUsersetOnlyTakesTheJSONName(t *testing.T) {
 	t.Parallel()
 
+	// fga model write and the JS transformer only read computedUserset.
 	ttu := definition(t, generated(t), "tupleToUserset")
-	require.Equal(t, []any{"tupleset"}, ttu["required"])
-	require.Contains(t, ttu["allOf"], map[string]any{"oneOf": []any{
-		map[string]any{"required": []any{"computedUserset"}},
-		map[string]any{"required": []any{"computed_userset"}},
-	}})
+	require.Equal(t, []any{"tupleset", "computedUserset"}, ttu["required"])
+
+	properties, ok := ttu["properties"].(map[string]any)
+	require.True(t, ok)
+	require.NotContains(t, properties, "computed_userset")
+}
+
+func TestFieldsTheAPIMarksRequiredAreRequired(t *testing.T) {
+	t.Parallel()
+
+	schema := generated(t)
+	require.Contains(t, definition(t, schema, "condition")["required"], "expression")
+	require.Contains(t, definition(t, schema, "conditionParamTypeRef")["required"], "type_name")
+}
+
+func TestRequiredListsNeedAnItem(t *testing.T) {
+	t.Parallel()
+
+	usersets := definition(t, generated(t), "usersets")
+	properties, ok := usersets["properties"].(map[string]any)
+	require.True(t, ok)
+
+	child, ok := properties["child"].(map[string]any)
+	require.True(t, ok)
+	require.InDelta(t, 1, child["minItems"], 0)
 }
 
 func TestRelationReferenceAllowsOneOfRelationAndWildcard(t *testing.T) {

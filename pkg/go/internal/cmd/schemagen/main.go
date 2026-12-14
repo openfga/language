@@ -12,11 +12,12 @@ import (
 	"log"
 	"os"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/envoyproxy/protoc-gen-validate/validate"
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
+	"google.golang.org/genproto/googleapis/api/annotations"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -30,16 +31,12 @@ const (
 		"definitions by pkg/go/internal/cmd/schemagen, do not edit by hand."
 )
 
-// optionalFields lists fields whose API validation rules reject an empty value,
-// but which a model file doesn't need: the id is assigned when the model is written.
+// optionalFields lists fields the API marks as required, but which a model file
+// doesn't need: the id is assigned when the model is written, and a model with
+// only a schema version and no types is still valid input.
 var optionalFields = map[protoreflect.FullName]bool{
-	"openfga.v1.AuthorizationModel.id": true,
-}
-
-// requiredFields lists fields the API doesn't require but a model can't work
-// without: a union or intersection with no child list is malformed.
-var requiredFields = map[protoreflect.FullName]bool{
-	"openfga.v1.Usersets.child": true,
+	"openfga.v1.AuthorizationModel.id":               true,
+	"openfga.v1.AuthorizationModel.type_definitions": true,
 }
 
 func main() {
@@ -94,25 +91,14 @@ func (g *generator) message(md protoreflect.MessageDescriptor) map[string]any {
 	fields := md.Fields()
 	for i := range fields.Len() {
 		fd := fields.Get(i)
-		names := fieldNames(fd)
+		name := fieldName(fd)
 
 		schema, isRequired := g.field(fd)
-		for _, name := range names {
-			properties[name] = schema
+		properties[name] = schema
+
+		if isRequired {
+			required = append(required, name)
 		}
-
-		if !isRequired {
-			continue
-		}
-
-		if len(names) == 1 {
-			required = append(required, names[0])
-
-			continue
-		}
-
-		// protojson takes either name, so require one of them.
-		allOf = append(allOf, map[string]any{"oneOf": requireEach(names)})
 	}
 
 	schema := map[string]any{
@@ -157,7 +143,7 @@ func (g *generator) oneofs(md protoreflect.MessageDescriptor, schema map[string]
 
 		names := []string{}
 		for j := range groupFields.Len() {
-			names = append(names, fieldNames(groupFields.Get(j))...)
+			names = append(names, fieldName(groupFields.Get(j)))
 		}
 
 		pairs := []any{}
@@ -196,6 +182,11 @@ func (g *generator) field(fd protoreflect.FieldDescriptor) (map[string]any, bool
 	}
 
 	required := isRequired(fd, rules)
+	if required && fd.IsList() && schema["minItems"] == nil {
+		// An empty list reads as unset, so a required list needs an item.
+		schema["minItems"] = 1
+	}
+
 	if !required && !selectsMessage(fd) && (fd.IsMap() || fd.IsList() || fd.Kind() == protoreflect.MessageKind) {
 		// protojson reads null as an unset field.
 		schema = nullable(schema)
@@ -351,13 +342,14 @@ func isRequired(fd protoreflect.FieldDescriptor, rules *validate.FieldRules) boo
 		return false
 	}
 
-	if requiredFields[fd.FullName()] {
-		return true
-	}
-
 	// Members of a oneof are covered by the oneof rules instead.
 	if od := fd.ContainingOneof(); od != nil && !od.IsSynthetic() {
 		return false
+	}
+
+	behaviors, _ := proto.GetExtension(fd.Options(), annotations.E_FieldBehavior).([]annotations.FieldBehavior)
+	if slices.Contains(behaviors, annotations.FieldBehavior_REQUIRED) {
+		return true
 	}
 
 	switch {
@@ -413,20 +405,10 @@ func wellKnown(md protoreflect.MessageDescriptor) (map[string]any, bool) {
 	}
 }
 
-// fieldNames returns the names protojson accepts for a field: the JSON name and,
-// when it differs, the original proto name.
-func fieldNames(fd protoreflect.FieldDescriptor) []string {
-	jsonName := fd.JSONName()
-	protoName := string(fd.Name())
-
-	if jsonName == protoName {
-		return []string{protoName}
-	}
-
-	names := []string{jsonName, protoName}
-	sort.Strings(names)
-
-	return names
+// fieldName returns the name protojson emits for a field. The proto name is
+// left out because fga model write and the JS transformer don't read it.
+func fieldName(fd protoreflect.FieldDescriptor) string {
+	return fd.JSONName()
 }
 
 // definitionName turns a message name like TypeDefinition into typeDefinition.

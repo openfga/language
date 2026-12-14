@@ -7,44 +7,35 @@ import (
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
 )
 
-// entryPointResult mirrors pkg/js's { hasEntry, loop }.
-type entryPointResult struct {
-	hasEntry bool
-	loop     bool
-}
-
 // validateEntryPoints reports relations that have no entry point. Such a
-// relation is impossible: either it never reaches a concrete assignable type
-// (no entrypoint) or it forms a rewrite loop (potential loop).
+// relation is impossible: it never leads to a direct assignment of a concrete
+// type or wildcard, either because its rewrites lead into a cycle (potential
+// loop) or because they end somewhere else (no entrypoint).
 func validateEntryPoints(idx *index, src source) error {
 	var fs []*Finding
 
+	relations := resolveEntryPoints(idx)
 	for _, typeDef := range idx.model.GetTypeDefinitions() {
-		relations := typeDef.GetRelations()
-		if len(relations) == 0 {
+		if len(typeDef.GetRelations()) == 0 {
 			continue
 		}
 
 		typeName := typeDef.GetType()
 		typeLine := src.typeLine(typeName)
 
-		for _, relationName := range slices.Sorted(maps.Keys(relations)) {
-			result := hasEntryPointOrLoop(idx, typeName, relationName, relations[relationName],
-				map[string]map[string]bool{})
-			if result.hasEntry {
+		for _, name := range slices.Sorted(maps.Keys(typeDef.GetRelations())) {
+			var finding *Finding
+			switch relations.of(typeName, name) {
+			case entryFound:
 				continue
+			case entryLoop:
+				finding = noEntryPointLoop(name, typeName)
+			default:
+				finding = noEntryPoint(name, typeName)
 			}
 
-			file, module := relationMeta(typeDef, relationName)
-			line := src.relationLine(relationName, typeLine)
-
-			finding := noEntryPoint(relationName, typeName)
-			if result.loop {
-				finding = noEntryPointLoop(relationName, typeName)
-			}
-
-			finding.at(src, line)
-			finding.File, finding.Metadata.Module = file, module
+			finding.at(src, src.relationLine(name, typeLine))
+			finding.File, finding.Metadata.Module = relationMeta(typeDef, name)
 			fs = append(fs, finding)
 		}
 	}
@@ -52,158 +43,217 @@ func validateEntryPoints(idx *index, src source) error {
 	return joinFindings(fs...)
 }
 
-// hasEntryPointOrLoop determines whether a rewrite reaches a concrete entry
-// point, porting hasEntryPointOrLoop from pkg/js's validate-dsl.ts: one
-// traversal per relation with one outcome. The visited map tracks
-// type#relation pairs already on the current traversal.
-//
-// Only the computed-userset branch turns a revisit into a reported loop; the
-// direct type-relation and tuple-to-userset branches skip a reference already
-// being resolved and answer loop: false, as pkg/js does.
-//
-// Sibling branches each get a copy of visited so one branch's path can't
-// poison another's loop check; the computed-userset tail call shares it to
-// detect back-edges without an O(n²) copy on deep chains.
-func hasEntryPointOrLoop(idx *index, typeName, relationName string,
-	rewrite *openfgav1.Userset, visited map[string]map[string]bool) entryPointResult {
-	if relationName == "" || rewrite == nil {
-		return entryPointResult{}
-	}
-
-	if visited[typeName] == nil {
-		visited[typeName] = map[string]bool{}
-	}
-
-	visited[typeName][relationName] = true
-
-	if !idx.relationDefined(typeName, relationName) {
-		return entryPointResult{}
-	}
-
-	switch rewrite.GetUserset().(type) {
-	case *openfgav1.Userset_This:
-		// A direct assignment has an entry point if any assignable type is a
-		// concrete type or wildcard. A type#relation restriction only provides
-		// an entry point if that referenced relation itself has one.
-		for _, restriction := range idx.directTypeRestrictions(typeName, relationName) {
-			restrictedType := restriction.GetType()
-			restrictedRelation := restriction.GetRelation()
-
-			if restrictedRelation == "" || restriction.GetWildcard() != nil {
-				return entryPointResult{hasEntry: true}
-			}
-
-			assignable := idx.userset(restrictedType, restrictedRelation)
-			if assignable == nil {
-				// Matches validate-dsl.ts: returns on the first missing
-				// reference rather than trying later types. Unreachable through
-				// validate, which reports the missing relation and skips this
-				// phase.
-				return entryPointResult{}
-			}
-
-			if visited[restrictedType][restrictedRelation] {
-				continue
-			}
-
-			if hasEntryPointOrLoop(idx, restrictedType, restrictedRelation, assignable, copyVisited(visited)).hasEntry {
-				return entryPointResult{hasEntry: true}
-			}
-		}
-
-		return entryPointResult{}
-
-	case *openfgav1.Userset_ComputedUserset:
-		computed := rewrite.GetComputedUserset().GetRelation()
-		if computed == "" || !idx.relationDefined(typeName, computed) {
-			return entryPointResult{}
-		}
-
-		if visited[typeName][computed] {
-			return entryPointResult{loop: true}
-		}
-
-		// Linear successor: share visited so the chain accumulates (see above).
-		return hasEntryPointOrLoop(idx, typeName, computed, idx.userset(typeName, computed), visited)
-
-	case *openfgav1.Userset_TupleToUserset:
-		ttu := rewrite.GetTupleToUserset()
-		tupleset := ttu.GetTupleset().GetRelation()
-		computed := ttu.GetComputedUserset().GetRelation()
-
-		if tupleset == "" || computed == "" || !idx.relationDefined(typeName, tupleset) {
-			return entryPointResult{}
-		}
-
-		for _, restriction := range idx.directTypeRestrictions(typeName, tupleset) {
-			assignableType := restriction.GetType()
-
-			assignable := idx.userset(assignableType, computed)
-			if assignable == nil {
-				continue
-			}
-
-			if visited[assignableType][computed] {
-				continue
-			}
-
-			if hasEntryPointOrLoop(idx, assignableType, computed, assignable, copyVisited(visited)).hasEntry {
-				return entryPointResult{hasEntry: true}
-			}
-		}
-
-		return entryPointResult{}
-
-	case *openfgav1.Userset_Union:
-		hasLoop := false
-
-		for _, child := range rewrite.GetUnion().GetChild() {
-			result := hasEntryPointOrLoop(idx, typeName, relationName, child, copyVisited(visited))
-			if result.hasEntry {
-				return entryPointResult{hasEntry: true}
-			}
-
-			hasLoop = hasLoop || result.loop
-		}
-
-		return entryPointResult{loop: hasLoop}
-
-	case *openfgav1.Userset_Intersection:
-		for _, child := range rewrite.GetIntersection().GetChild() {
-			result := hasEntryPointOrLoop(idx, typeName, relationName, child, copyVisited(visited))
-			if !result.hasEntry {
-				return entryPointResult{loop: result.loop}
-			}
-		}
-
-		return entryPointResult{hasEntry: true}
-
-	case *openfgav1.Userset_Difference:
-		diff := rewrite.GetDifference()
-
-		base := hasEntryPointOrLoop(idx, typeName, relationName, diff.GetBase(), copyVisited(visited))
-		if !base.hasEntry {
-			return entryPointResult{loop: base.loop}
-		}
-
-		subtract := hasEntryPointOrLoop(idx, typeName, relationName, diff.GetSubtract(), copyVisited(visited))
-		if !subtract.hasEntry {
-			return entryPointResult{loop: subtract.loop}
-		}
-
-		return entryPointResult{hasEntry: true}
-	}
-
-	return entryPointResult{}
+type relationRef struct {
+	typeName, relationName string
 }
 
-// copyVisited deep-copies the visited map so sibling branches don't share state.
-func copyVisited(src map[string]map[string]bool) map[string]map[string]bool {
-	dst := make(map[string]map[string]bool, len(src))
+// entryPoint is what resolveEntryPoints finds for a relation or a rewrite.
+type entryPoint uint8
 
-	for typeName, relations := range src {
-		dst[typeName] = maps.Clone(relations)
+const (
+	entryUnchecked entryPoint = iota // Not resolved yet.
+	entryFound                       // Leads to a direct assignment.
+	entryMissing                     // Does not, and its walk finds no cycle.
+	entryLoop                        // Does not, and its walk finds a cycle.
+)
+
+// entryNode is a relation or one of its rewrites. It has an entry point once
+// remaining reaches 0. A direct assignment of a concrete type or wildcard
+// starts at 0. Any other direct assignment, a tuple-to-userset, a computed
+// userset or a union needs one input with an entry point, and an intersection
+// or difference needs every operand to have one.
+type entryNode struct {
+	remaining  int          // Inputs still needed for an entry point.
+	dependents []*entryNode // Nodes that have this one as an input.
+
+	// The nodes the walk for a loop follows from here: the relation of a
+	// computed userset, or the operands of a union, intersection or difference.
+	// A direct assignment and a tuple-to-userset have none, so a loop through
+	// them is not reported, as in pkg/js.
+	operands   []*entryNode
+	requireAll bool // An intersection or difference.
+	status     entryPoint
+}
+
+type entryPoints map[relationRef]*entryNode
+
+// of returns what was found for typeName#name. A relation the model does not
+// define has no entry point.
+func (e entryPoints) of(typeName, name string) entryPoint {
+	return e[relationRef{typeName, name}].result()
+}
+
+type entryGraph struct {
+	idx       *index
+	relations entryPoints
+	ready     []*entryNode
+}
+
+// resolveEntryPoints finds whether each relation in idx has an entry point,
+// with the results pkg/js's hasEntryPointOrLoop gives, without walking every
+// path out of each relation.
+//
+// The relations with an entry point are the least fixed point of the rewrites:
+// propagateEntries starts from the direct assignments of a concrete type or
+// wildcard, and marks each node once its required inputs are marked.
+//
+// For a relation left without one, hasEntryPointOrLoop reports a potential
+// loop when its walk comes back to a relation already on its path. The walk
+// follows computed usersets and every operand of a union, but only the first
+// operand without an entry point of an intersection or difference. The
+// result method takes the same walk as a depth-first search that keeps each
+// node's result, so no node is walked twice.
+func resolveEntryPoints(idx *index) entryPoints {
+	g := newEntryGraph(idx)
+	propagateEntries(g.ready)
+	return g.relations
+}
+
+// newEntryGraph builds a node for every relation and its rewrites, and queues
+// the nodes that need no input to have an entry point.
+func newEntryGraph(idx *index) *entryGraph {
+	count := 0
+	for _, typeDef := range idx.types {
+		count += len(typeDef.GetRelations())
+	}
+	nodes := make([]entryNode, count)
+	g := &entryGraph{idx: idx, relations: make(entryPoints, count)}
+	for typeName, typeDef := range idx.types {
+		for name, rewrite := range typeDef.GetRelations() {
+			if name != "" && rewrite != nil {
+				g.relations[relationRef{typeName, name}] = &nodes[0]
+				nodes = nodes[1:]
+			}
+		}
+	}
+	for ref, node := range g.relations {
+		g.build(node, ref, idx.userset(ref.typeName, ref.relationName))
 	}
 
-	return dst
+	return g
+}
+
+// propagateEntries marks the ready nodes as having an entry point, and readies
+// each dependent once its last required input is marked. Each node becomes
+// ready once.
+func propagateEntries(ready []*entryNode) {
+	for len(ready) > 0 {
+		last := len(ready) - 1
+		node := ready[last]
+		ready = ready[:last]
+		node.status = entryFound
+
+		for _, parent := range node.dependents {
+			if parent.remaining == 0 {
+				continue
+			}
+			parent.remaining--
+			if parent.remaining == 0 {
+				ready = append(ready, parent)
+			}
+		}
+	}
+}
+
+// dependOn makes input one of n's inputs. A nil input stands for a relation
+// the model does not define, which never provides an entry point.
+func (n *entryNode) dependOn(input *entryNode) {
+	if input != nil {
+		input.dependents = append(input.dependents, n)
+	}
+}
+
+// build sets up n for rewrite, which belongs to the relation ref.
+func (g *entryGraph) build(n *entryNode, ref relationRef, rewrite *openfgav1.Userset) {
+	n.remaining = 1
+	switch op := rewrite.GetUserset().(type) {
+	case *openfgav1.Userset_This:
+		for _, restriction := range g.idx.directTypeRestrictions(ref.typeName, ref.relationName) {
+			name := restriction.GetRelation()
+			if name == "" { // A concrete type or wildcard.
+				n.remaining = 0
+				break
+			}
+			target := g.relations[relationRef{restriction.GetType(), name}]
+			if target == nil {
+				// A missing userset ends the list; earlier restrictions still count.
+				break
+			}
+			n.dependOn(target)
+		}
+	case *openfgav1.Userset_TupleToUserset:
+		tupleset := op.TupleToUserset.GetTupleset().GetRelation()
+		computed := op.TupleToUserset.GetComputedUserset().GetRelation()
+		if tupleset == "" || computed == "" || !g.idx.relationDefined(ref.typeName, tupleset) {
+			break
+		}
+		for _, restriction := range g.idx.directTypeRestrictions(ref.typeName, tupleset) {
+			n.dependOn(g.relations[relationRef{restriction.GetType(), computed}])
+		}
+	case *openfgav1.Userset_ComputedUserset:
+		n.operands = []*entryNode{g.relations[relationRef{ref.typeName, op.ComputedUserset.GetRelation()}]}
+	case *openfgav1.Userset_Union:
+		n.operands = g.operands(ref, op.Union.GetChild()...)
+	case *openfgav1.Userset_Intersection:
+		n.requireAll = true
+		n.operands = g.operands(ref, op.Intersection.GetChild()...)
+	case *openfgav1.Userset_Difference:
+		n.requireAll = true
+		n.operands = g.operands(ref, op.Difference.GetBase(), op.Difference.GetSubtract())
+	}
+
+	if n.requireAll {
+		n.remaining = len(n.operands)
+	}
+	for _, operand := range n.operands {
+		n.dependOn(operand)
+	}
+	if n.remaining == 0 {
+		g.ready = append(g.ready, n)
+	}
+}
+
+// operands returns the nodes for the operands of a set operation: the relation
+// node for a computed userset, so relations shared between rewrites are
+// resolved once, and a new node for any other rewrite.
+func (g *entryGraph) operands(ref relationRef, children ...*openfgav1.Userset) []*entryNode {
+	operands := make([]*entryNode, len(children))
+	for i, child := range children {
+		if computed := child.GetComputedUserset(); computed != nil {
+			operands[i] = g.relations[relationRef{ref.typeName, computed.GetRelation()}]
+			continue
+		}
+		operands[i] = &entryNode{}
+		g.build(operands[i], ref, child)
+	}
+
+	return operands
+}
+
+// result returns entryFound for a node propagateEntries marked. For any other
+// node it walks the operands and returns entryLoop when the walk reaches a node
+// it is still resolving, which closes a cycle, and entryMissing otherwise. A
+// node keeps its result, which holds for every walk that reaches it.
+func (n *entryNode) result() entryPoint {
+	if n == nil {
+		return entryMissing
+	}
+	if n.status != entryUnchecked {
+		return n.status
+	}
+
+	// Revisiting this node on the current path proves a loop.
+	n.status = entryLoop
+	for _, operand := range n.operands {
+		result := operand.result()
+		if result == entryLoop {
+			return entryLoop
+		}
+		// Intersections and differences report only their first failing operand.
+		if n.requireAll && result == entryMissing {
+			break
+		}
+	}
+	n.status = entryMissing
+	return entryMissing
 }

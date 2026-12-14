@@ -152,3 +152,68 @@
     extend type user
       relations
         define another_thing: [user]
+- name: keeps a comment below the last relation of a type with that relation
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define viewer: [user]
+        # define editor: [user]
+
+    type folder
+  expected: |
+    model
+      schema 1.1
+
+    type user
+
+    type doc
+      relations
+        define viewer: [user]
+        # define editor: [user]
+
+    type folder
+- name: keeps a comment below a relation apart from the next one
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define a: [user]
+        # note on a
+
+        define b: [user]
+  expected: |
+    model
+      schema 1.1
+
+    type user
+
+    type doc
+      relations
+        define a: [user]
+        # note on a
+
+        define b: [user]
+- name: keeps a comment at the end of the file with the last relation
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type doc
+      relations
+        define viewer: [user]
+        # define editor: [user]
+  expected: |
+    model
+      schema 1.1
+
+    type user
+
+    type doc
+      relations
+        define viewer: [user]
+        # define editor: [user]

@@ -3,6 +3,7 @@ package formatter
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
@@ -184,6 +185,8 @@ type printer struct {
 	// pending holds full line comments (and "" for blank lines) seen since the last statement.
 	pending []string
 	last    statementKind
+	// lastLevel is the indentation level of the last statement printed.
+	lastLevel int
 }
 
 // format prints every statement in lines and returns the formatted file.
@@ -383,10 +386,13 @@ func (p *printer) emit(kind statementKind, level int, text, comment string) {
 
 	p.out = append(p.out, line)
 	p.last = kind
+	p.lastLevel = level
 }
 
 // flushPendingFor prints the pending comments before a statement, adding a blank line first when needed.
 func (p *printer) flushPendingFor(level int, forceBlank, keepBlank bool) {
+	p.flushTrailing(false)
+
 	hadBlank := len(p.pending) > 0 && p.pending[0] == ""
 
 	if len(p.out) > 0 && (forceBlank || (keepBlank && hadBlank)) {
@@ -398,6 +404,8 @@ func (p *printer) flushPendingFor(level int, forceBlank, keepBlank bool) {
 
 // flushPending prints the comments left at the end of the file.
 func (p *printer) flushPending() {
+	p.flushTrailing(true)
+
 	if len(trimBlankLines(p.pending)) == 0 {
 		p.pending = nil
 
@@ -409,6 +417,30 @@ func (p *printer) flushPending() {
 	}
 
 	p.writePending(0)
+}
+
+// flushTrailing prints the comments right below the last statement at that statement's level,
+// when a blank line separates them from what comes next (or, at the end of the file, when
+// nothing does), so a commented out line stays with the statement it was written under.
+func (p *printer) flushTrailing(endOfFile bool) {
+	if len(p.out) == 0 || len(p.pending) == 0 || p.pending[0] == "" {
+		return
+	}
+
+	blank := slices.Index(p.pending, "")
+	if blank < 0 {
+		if !endOfFile {
+			return
+		}
+
+		blank = len(p.pending)
+	}
+
+	for _, entry := range p.pending[:blank] {
+		p.out = append(p.out, strings.Repeat(p.indent, p.lastLevel)+entry)
+	}
+
+	p.pending = p.pending[blank:]
 }
 
 // writePending prints the pending comments at the given level, collapsing runs of blank lines.

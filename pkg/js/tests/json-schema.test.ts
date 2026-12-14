@@ -128,6 +128,28 @@ describe("published JSON schemas", () => {
       expect(validate({ tests: [{ check: [bothObjects] }] })).toBe(false);
     });
 
+    it("accepts an import-only store file without tests", () => {
+      expect(validate({ model: "model\n  schema 1.1\ntype user", tuples: [] })).toBe(true);
+    });
+
+    it("rejects empty users or objects lists in a check", () => {
+      const assertions = { viewer: true };
+      expect(validate({ tests: [{ check: [{ users: [], object: "document:a", assertions }] }] })).toBe(false);
+      expect(validate({ tests: [{ check: [{ user: "user:anne", objects: [], assertions }] }] })).toBe(false);
+    });
+
+    it("rejects fields the CLI doesn't know in list_objects and list_users", () => {
+      const listObjects = { user: "user:anne", type: "document", relation: "viewer", assertions: { viewer: [] } };
+      expect(validate({ tests: [{ list_objects: [listObjects] }] })).toBe(false);
+      const listUsers = (filter: object) => ({
+        tests: [
+          { list_users: [{ object: "document:a", user_filter: [filter], assertions: { viewer: { users: [] } } }] },
+        ],
+      });
+      expect(validate(listUsers({ type: "group", relaton: "member" }))).toBe(false);
+      expect(validate(listUsers({ type: "group", relation: "member" }))).toBe(true);
+    });
+
     it("requires a user and an object in a check", () => {
       expect(validate({ tests: [{ check: [{ object: "document:roadmap", assertions: { viewer: true } }] }] })).toBe(
         false,

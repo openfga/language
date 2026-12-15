@@ -52,8 +52,6 @@ describe("transformModuleFilesToModel - module test cases", () => {
           );
 
           for (let index = 0; index < errorsCount; index++) {
-            // We're asserting an error type against an JSON object here, it works but isn't type correct
-            // @ts-expect-error
             expect(exception.errors[index]).toMatchObject(testCase.expected_errors[index]);
           }
         }
@@ -109,8 +107,6 @@ describe("transformModuleFilesToModel - module test cases", () => {
         for (let index = 0; index < errorsCount; index++) {
           const expected = testCase.expected_errors[index];
           expected.metadata!.module = "test";
-          // We're asserting an error type against an JSON object here, it works but isn't type correct
-          // @ts-expect-error
           expect(exception.errors[index]).toMatchObject(expected);
         }
       }

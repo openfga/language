@@ -78,10 +78,10 @@ type TypeBlock = SymbolSpan & { extension: boolean; module?: string };
 type ConditionBlock = SymbolSpan & { module?: string };
 type NamedSpan = SymbolSpan & { name: string };
 
-// `//` comments and CEL string literals are matched so they are skipped over; `#` comments are captured in group 1.
+// CEL string literals are matched so they are skipped over; `//` and `#` comments are captured in groups 1 and 2.
 const commentOrStringPattern = new RegExp(
   [
-    String.raw`\/\/[^\r\n]*`,
+    String.raw`(\/\/[^\r\n]*)`,
     // Raw (and raw bytes) strings: triple-quoted, then single-line.
     String.raw`\b[bB]?[rR]"""[\s\S]*?"""`,
     String.raw`\b[bB]?[rR]'''[\s\S]*?'''`,
@@ -97,10 +97,13 @@ const commentOrStringPattern = new RegExp(
   "gm",
 );
 
-/** Blanks out `#` comments, keeping offsets and leaving CEL strings and `//` comments intact. */
+/**
+ * Blanks out `//` and `#` comments, keeping offsets and leaving CEL strings intact.
+ * The parser rejects whitespace before a `//` comment, so leaving them in would drop the relations that follow.
+ */
 function stripComments(source: string): string {
-  return source.replace(commentOrStringPattern, (match, comment: string | undefined) =>
-    comment ? " ".repeat(comment.length) : match,
+  return source.replace(commentOrStringPattern, (match, slashComment?: string, hashComment?: string) =>
+    slashComment || hashComment ? " ".repeat(match.length) : match,
   );
 }
 
@@ -110,8 +113,8 @@ function maskStringsAndComments(source: string): string {
 }
 
 const identifierPattern = "[A-Za-z_][A-Za-z0-9_-]*(?:[./][A-Za-z0-9_-]+)*";
-const typeHeaderPattern = new RegExp(`^\\s*(extend\\s+)?type\\s+(${identifierPattern})(?:\\s*//.*)?$`);
-const moduleHeaderPattern = new RegExp(`^\\s*module\\s+(${identifierPattern})(?:\\s*//.*)?$`);
+const typeHeaderPattern = new RegExp(`^\\s*(extend\\s+)?type\\s+(${identifierPattern})$`);
+const moduleHeaderPattern = new RegExp(`^\\s*module\\s+(${identifierPattern})$`);
 const conditionHeaderPattern = /^\s*condition(?:\s|$)/;
 const conditionDeclarationPattern = new RegExp(`^\\s*condition\\s+(${identifierPattern})(?:\\s*\\(|\\s*$)`);
 

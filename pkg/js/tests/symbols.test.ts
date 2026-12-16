@@ -114,6 +114,9 @@ describe("parseSymbols", () => {
       ["organization", "confluence", true],
       ["space", "confluence", false],
     ]);
+    expect(types[1].relations.map(({ declaration, directTypes }) => [declaration.name, directTypes])).toEqual([
+      ["organization", ["organization"]],
+    ]);
     expect(conditions[0].declaration.module).toBe("confluence");
     expect(references[0]).toEqual({
       kind: "type",
@@ -123,6 +126,34 @@ describe("parseSymbols", () => {
       enclosingType: "organization",
       module: "confluence",
     });
+  });
+
+  it("skips `//` and `#` comments at the end of a line, with or without a space before them", () => {
+    const source = [
+      "model",
+      "  schema 1.1",
+      "type user",
+      "type folder // a comment",
+      "  relations",
+      "    define viewer: [user] // a comment",
+      "    define editor: [user]// a comment",
+      "    define owner: [user] # a comment",
+      "    define can_view: viewer or editor or owner",
+    ].join("\n");
+
+    expect(declarations(source)).toEqual([
+      ["type", "user", undefined],
+      ["type", "folder", undefined],
+      ["relation", "viewer", "folder"],
+      ["relation", "editor", "folder"],
+      ["relation", "owner", "folder"],
+      ["relation", "can_view", "folder"],
+    ]);
+    expect(references(source).slice(-3)).toEqual([
+      ["relation", "viewer", "folder"],
+      ["relation", "editor", "folder"],
+      ["relation", "owner", "folder"],
+    ]);
   });
 
   it.each([

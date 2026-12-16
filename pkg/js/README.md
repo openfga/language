@@ -122,6 +122,25 @@ const jsonModel = transformer.transformModuleFilesToModel(files, "1.2");
 
 ```
 
+### Symbols
+
+List the declarations in a model or module file, and the names that refer to them, with their offsets. It does not throw on syntax errors, so editors can call it while a model is being edited.
+
+```typescript
+import { transformer } from "@openfga/syntax-transformer";
+
+const { types, conditions, references } = transformer.parseSymbols(`model
+  schema 1.1
+type user
+type folder
+  relations
+    define viewer: [user]`);
+
+// types[1].declaration: { kind: "type", name: "folder", nameSpan: { start: 34, end: 40 }, span: { start: 29, end: 78 }, ... }
+// types[1].relations[0].directTypes: ["user"]
+// references[0]: { kind: "type", name: "user", enclosingType: "folder", span: { start: 73, end: 77 } }
+```
+
 ### Validation
 
 ```typescript

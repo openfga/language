@@ -36,7 +36,10 @@ func NewAliases(modelJSON []byte) (*Aliases, error) {
 // resolveAliases works out the final relation of every relation of a type. Each relation
 // is followed once, so a long chain can't make this slow.
 func resolveAliases(aliasTargets map[string]string) map[string]relation {
-	const onChain, done = 1, 2
+	const (
+		onChain = iota + 1
+		done
+	)
 
 	relations := make(map[string]relation, len(aliasTargets))
 	state := make(map[string]int, len(aliasTargets))
@@ -46,7 +49,7 @@ func resolveAliases(aliasTargets map[string]string) map[string]relation {
 
 		final := ""
 
-		for current := name; ; current = aliasTargets[current] {
+		for current := name; ; {
 			target, exists := aliasTargets[current]
 			if !exists || state[current] == onChain {
 				// A missing relation or a loop: the chain has no final relation.
@@ -67,6 +70,8 @@ func resolveAliases(aliasTargets map[string]string) map[string]relation {
 
 				break
 			}
+
+			current = target
 		}
 
 		for _, link := range chain {

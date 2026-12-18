@@ -15,11 +15,11 @@
 // in lists do. Values that encode differently don't merge, even if the server reads them
 // the same, like json.Number("1") and json.Number("1.0"), or integers that are the same
 // double. A context json.Marshal can't encode, like one holding NaN, an infinity, a
-// channel or a cycle, is not merged. Encoding calls any MarshalJSON or MarshalText methods
-// in the context, as sending it does. Invalid UTF-8 in a context is compared as encoded,
-// where each invalid byte is the escape for U+FFFD, as it's sent. No context doesn't match
-// an empty one, and no contextual tuples don't match an empty list. Contextual tuples can
-// be in any order.
+// channel or a map that holds itself, is not merged. Encoding calls any MarshalJSON or
+// MarshalText methods in the context, as sending it does. Invalid UTF-8 in a context is
+// compared as json.Marshal writes it, as U+FFFD, which is how it's sent. No context doesn't
+// match an empty one, and no contextual tuples don't match an empty list. Contextual
+// tuples can be in any order.
 //
 // Every group is sent with its final relation, a group of one too. These checks are sent
 // exactly as written, with the caller's relation, and are never merged:

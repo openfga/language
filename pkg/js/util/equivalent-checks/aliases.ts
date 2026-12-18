@@ -1,4 +1,4 @@
-import { contextKey, contextualTuplesKey, stringsKey } from "./keys";
+import { Keys, stringsKey } from "./keys";
 import { reaches, readModel, type Relations } from "./model";
 import type { AuthorizationModelLike, Check, Group } from "./types";
 
@@ -51,19 +51,19 @@ export class Aliases {
    * @returns One group per check to send.
    */
   resolve(checks: readonly Check[]): Group[] {
-    const plans = checks.map((check) => this.plan(check));
-    const keys = groupKeys(checks, plans);
+    const keys = new Keys();
+    const plans = checks.map((check) => this.plan(check, keys));
+    const groups = new Map<string, number[]>();
 
     // Maps keep insertion order, so groups keep the order of their first check.
-    const groups = new Map<string, number[]>();
-    for (let index = 0; index < keys.length; index++) {
-      const members = groups.get(keys[index]);
+    groupKeys(checks, plans, keys).forEach((key, index) => {
+      const members = groups.get(key);
       if (members === undefined) {
-        groups.set(keys[index], [index]);
+        groups.set(key, [index]);
       } else {
         members.push(index);
       }
-    }
+    });
 
     return buildGroups(checks, plans, [...groups.values()]);
   }
@@ -71,7 +71,7 @@ export class Aliases {
   /**
    * Works out how to send a check.
    */
-  private plan(check: Check): Plan {
+  private plan(check: Check, keys: Keys): Plan {
     const { user, relation, object } = check;
     if (typeof user !== "string" || typeof relation !== "string" || typeof object !== "string") {
       return AS_IS;
@@ -85,7 +85,7 @@ export class Aliases {
     // The server's answer can depend on which of repeated tuples it reads first.
     // https://github.com/openfga/openfga/pull/3410 makes the server reject copies with different
     // conditions, but servers without it still accept them.
-    const tuples = contextualTuplesKey(check);
+    const tuples = keys.contextualTuples(check);
     if (tuples.asIs) {
       return AS_IS;
     }
@@ -140,7 +140,7 @@ export class Aliases {
 /**
  * Returns the key of each check's group.
  */
-function groupKeys(checks: readonly Check[], plans: readonly Plan[]): string[] {
+function groupKeys(checks: readonly Check[], plans: readonly Plan[], keys: Keys): string[] {
   const counts = new Map<string, number>();
   for (const { fields } of plans) {
     if (fields !== undefined) {
@@ -162,7 +162,7 @@ function groupKeys(checks: readonly Check[], plans: readonly Plan[]): string[] {
     }
 
     // A check whose values can't be compared is a group of its own.
-    const context = contextKey(checks[index]);
+    const context = keys.context(checks[index]);
     return context === undefined || tuples === undefined ? `${fields}#${index}` : fields + context + tuples;
   });
 }

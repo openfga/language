@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "@jest/globals";
 import { Aliases, type AuthorizationModelLike, type Check, type Group, type Tuple } from "../util/equivalent-checks";
-import { appendValue, contextualTuplesKey } from "../util/equivalent-checks/keys";
+import { appendValue, Keys } from "../util/equivalent-checks/keys";
 import { reaches } from "../util/equivalent-checks/model";
 
 function alias(relation: string): object {
@@ -269,6 +269,62 @@ describe("Aliases.resolve", () => {
     });
   });
 
+  describe("shared contexts", () => {
+    // Counts the times a context's keys are listed.
+    function counted(value: object, reads: { count: number }): object {
+      return new Proxy(value, {
+        ownKeys(target) {
+          reads.count++;
+          return Reflect.ownKeys(target);
+        },
+      });
+    }
+
+    it("walks a context shared by many checks once", () => {
+      const reads = { count: 0 };
+      const context = counted({ x: 1 }, reads);
+      const checks = Array.from({ length: 100 }, (_, index) => check(`c${index}`, { context }));
+
+      expect(resolve(checks)).toHaveLength(1);
+      expect(reads.count).toBe(1);
+    });
+
+    it("walks a condition context shared by many checks once", () => {
+      const reads = { count: 0 };
+      const contextualTuples = [conditionTuple(counted({ x: 1 }, reads))];
+      const checks = Array.from({ length: 100 }, (_, index) => check(`c${index}`, { contextualTuples }));
+
+      expect(resolve(checks)).toHaveLength(1);
+      expect(reads.count).toBe(1);
+    });
+
+    it("walks a shared context that can't be compared once", () => {
+      const reads = { count: 0 };
+      const context = counted({ x: NaN }, reads);
+      const checks = Array.from({ length: 100 }, (_, index) => check(`c${index}`, { context }));
+
+      expect(resolve(checks)).toHaveLength(100);
+      expect(reads.count).toBe(1);
+    });
+
+    it("merges equal contexts that are different objects", () => {
+      const checks = [check("a", { context: { x: [1] } }), check("b", { context: { x: [1] } })];
+
+      expect(resolve(checks)).toEqual(["merged-1 viewer a,b"]);
+    });
+
+    it("walks the context again on the next call", () => {
+      const reads = { count: 0 };
+      const context = counted({ x: 1 }, reads);
+      const checks = [check("a", { context }), check("b", { context })];
+
+      ALIASES.resolve(checks);
+      ALIASES.resolve(checks);
+
+      expect(reads.count).toBe(2);
+    });
+  });
+
   describe("getters", () => {
     // Getters, own or inherited, are read like any property, as JSON.stringify reads them.
     it("does not merge class instances whose context getters return different contexts", () => {
@@ -385,10 +441,10 @@ describe("Aliases.resolve", () => {
       expect(resolve(checks)).toEqual(["merged-1 viewer a,b"]);
     });
 
-    it("writes a quote in a condition context once, unescaped", () => {
-      const { key } = contextualTuplesKey(check("a", { contextualTuples: [conditionTuple({ x: '"' })] }));
+    it("keeps a tuple's key short, whatever its condition context holds", () => {
+      const { key } = new Keys().contextualTuples(check("a", { contextualTuples: [conditionTuple({ x: '"' })] }));
 
-      expect(key).toBe('[9:user:anne6:viewer10:document:21:c{1:xs1:"}]');
+      expect(key).toBe("[9:user:anne6:viewer10:document:21:c{0}]");
     });
   });
 

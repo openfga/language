@@ -20,85 +20,112 @@ export interface TuplesKey {
 const AS_IS: TuplesKey = { asIs: true };
 
 /**
- * Returns a key of the owner's context that's equal only for contexts the server sees as equal,
- * or undefined if it can't be compared.
+ * Builds the keys of checks' contexts and contextual tuples. Create one per resolve call: it keeps
+ * the key of each context object, so a context shared by many checks is walked once.
  */
-export function contextKey(owner: { readonly context?: unknown }): string | undefined {
-  try {
-    const context = owner.context;
-    if (context === undefined || context === null) {
-      return ABSENT;
-    }
-    if (typeof context !== "object" || Array.isArray(context)) {
+export class Keys {
+  // An ID for each context key, so a check's key stays short however large its context is.
+  private readonly ids = new Map<string, number>();
+  // The ID of each context object's key, or null if it can't be compared.
+  private readonly contexts = new WeakMap<object, number | null>();
+
+  /**
+   * Returns a key of the owner's context that's equal only for contexts the server sees as equal,
+   * or undefined if it can't be compared.
+   */
+  context(owner: { readonly context?: unknown }): string | undefined {
+    try {
+      const context = owner.context;
+      if (context === undefined || context === null) {
+        return ABSENT;
+      }
+      if (typeof context !== "object" || Array.isArray(context)) {
+        return undefined;
+      }
+
+      let id = this.contexts.get(context);
+      if (id === undefined) {
+        // Stays null if the walk throws, so a context that can't be compared is walked once.
+        this.contexts.set(context, null);
+        id = this.idOf(appendValue("", context));
+        this.contexts.set(context, id);
+      }
+      return id === null ? undefined : `{${id}}`;
+    } catch {
+      // Not plain data, a cycle, nesting too deep for the stack, or a getter or proxy that threw.
       return undefined;
     }
-
-    return appendValue("", context);
-  } catch {
-    // Not plain data, a cycle, nesting too deep for the stack, or a getter or proxy that threw.
-    return undefined;
   }
-}
 
-/**
- * Reads a check's contextual tuples once. The check is sent as is if they aren't a list of tuples
- * with string fields, if there are more than the server accepts, or if they repeat a user,
- * relation and object, whatever their conditions.
- */
-export function contextualTuplesKey(check: Check): TuplesKey {
-  try {
-    const tuples: unknown = check.contextualTuples;
-    if (tuples === undefined || tuples === null) {
-      return { asIs: false, key: ABSENT };
-    }
-    if (!Array.isArray(tuples) || tuples.length > MAX_CONTEXTUAL_TUPLES) {
+  /**
+   * Reads a check's contextual tuples once. The check is sent as is if they aren't a list of
+   * tuples with string fields, if there are more than the server accepts, or if they repeat a
+   * user, relation and object, whatever their conditions.
+   */
+  contextualTuples(check: Check): TuplesKey {
+    try {
+      const tuples: unknown = check.contextualTuples;
+      if (tuples === undefined || tuples === null) {
+        return { asIs: false, key: ABSENT };
+      }
+      if (!Array.isArray(tuples) || tuples.length > MAX_CONTEXTUAL_TUPLES) {
+        return AS_IS;
+      }
+
+      const seen = new Set<string>();
+      const keys: string[] = [];
+      let comparable = true;
+      for (let index = 0; index < tuples.length; index++) {
+        const tuple: unknown = tuples[index];
+        if (typeof tuple !== "object" || tuple === null) {
+          return AS_IS;
+        }
+
+        const { user, relation, object, condition } = tuple as Partial<Tuple>;
+        if (typeof user !== "string" || typeof relation !== "string" || typeof object !== "string") {
+          return AS_IS;
+        }
+
+        const fields = stringsKey(user, relation, object);
+        if (seen.has(fields)) {
+          return AS_IS;
+        }
+        seen.add(fields);
+
+        const key = this.condition(condition);
+        if (key === undefined) {
+          comparable = false;
+        }
+        keys.push(fields + key);
+      }
+
+      // Sorted, so order doesn't matter but repeats would.
+      return { asIs: false, key: comparable ? `[${keys.sort().join("")}]` : undefined };
+    } catch {
+      // A getter or proxy that threw while the tuples were read.
       return AS_IS;
     }
+  }
 
-    const seen = new Set<string>();
-    const keys: string[] = [];
-    let comparable = true;
-    for (let index = 0; index < tuples.length; index++) {
-      const tuple: unknown = tuples[index];
-      if (typeof tuple !== "object" || tuple === null) {
-        return AS_IS;
-      }
-
-      const { user, relation, object, condition } = tuple as Partial<Tuple>;
-      if (typeof user !== "string" || typeof relation !== "string" || typeof object !== "string") {
-        return AS_IS;
-      }
-
-      const fields = stringsKey(user, relation, object);
-      if (seen.has(fields)) {
-        return AS_IS;
-      }
-      seen.add(fields);
-
-      const key = conditionKey(condition);
-      if (key === undefined) {
-        comparable = false;
-      }
-      keys.push(fields + key);
+  // The key of a tuple's condition, or undefined if it can't be compared.
+  private condition(condition: unknown): string | undefined {
+    if (condition === undefined || condition === null) {
+      return ABSENT;
     }
 
-    // Sorted, so order doesn't matter but repeats would.
-    return { asIs: false, key: comparable ? `[${keys.sort().join("")}]` : undefined };
-  } catch {
-    // A getter or proxy that threw while the tuples were read.
-    return AS_IS;
-  }
-}
-
-// The key of a tuple's condition, or undefined if it can't be compared.
-function conditionKey(condition: unknown): string | undefined {
-  if (condition === undefined || condition === null) {
-    return ABSENT;
+    const { name } = condition as Partial<Condition>;
+    const context = this.context(condition as Partial<Condition>);
+    return typeof name !== "string" || context === undefined ? undefined : appendString("", name) + context;
   }
 
-  const { name } = condition as Partial<Condition>;
-  const context = contextKey(condition as Partial<Condition>);
-  return typeof name !== "string" || context === undefined ? undefined : appendString("", name) + context;
+  private idOf(key: string): number {
+    let id = this.ids.get(key);
+    if (id === undefined) {
+      id = this.ids.size;
+      this.ids.set(key, id);
+    }
+    return id;
+  }
 }
 
 /** Returns a key of the strings, in order. */

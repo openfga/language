@@ -45,14 +45,6 @@ func TestModelKeysMustMatchExactly(t *testing.T) {
 			}}]}`,
 			bothAsIs,
 		},
-		{
-			"Type_Definitions",
-			`{"Type_Definitions": [{"type": "user"}, {"type": "document", "relations": {
-				"viewer": {"this": {}},
-				"can_view": {"computedUserset": {"relation": "viewer"}}
-			}}]}`,
-			bothAsIs,
-		},
 	}
 
 	// Each of these would stop can_view from being an alias if it were spelled right.
@@ -71,6 +63,15 @@ func TestModelKeysMustMatchExactly(t *testing.T) {
 			requireEqual(t, test.want, resolveViewerAndCanView(t, test.model))
 		})
 	}
+
+	t.Run("Type_Definitions", func(t *testing.T) {
+		t.Parallel()
+
+		aliases, err := equivalentchecks.NewAliases([]byte(`{"Type_Definitions": [{"type": "user"}]}`))
+		if err == nil || !strings.Contains(err.Error(), "no type_definitions") || aliases != nil {
+			t.Fatalf("got %v and error %v, want an error that there are no type_definitions", aliases, err)
+		}
+	})
 
 	t.Run("Type", func(t *testing.T) {
 		t.Parallel()

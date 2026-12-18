@@ -43,14 +43,17 @@
 //     object or condition name, isn't valid UTF-8. JSON encoding turns invalid UTF-8 into
 //     U+FFFD, so two different strings could reach the server as the same one.
 //
-// Read each model once with [NewAliases] and keep the result. Send the checks with the same
-// authorization model ID: the aliases hold only for the model that was read. It reads only
-// type_definitions[].type and type_definitions[].relations, where each relation is a
-// userset with this, computedUserset, tupleToUserset, union, intersection or difference.
-// Keys must match exactly, so "Type" isn't type. Other keys are ignored, a key set to null
-// counts as absent, and a key that appears twice keeps its last value. If a type is defined
-// twice, the last definition is used. It returns an error if the model isn't a JSON object,
-// if a type definition has no type, or if a field it reads has the wrong JSON type.
+// Read each model once with [NewAliases] and keep the result. It takes the JSON of the
+// AuthorizationModel object, which is the authorization_model of a ReadAuthorizationModel
+// response, not the response itself. Send the checks with the same authorization model ID:
+// the aliases hold only for the model that was read. It reads only type_definitions[].type
+// and type_definitions[].relations, where each relation is a userset with this,
+// computedUserset, tupleToUserset, union, intersection or difference. Keys must match
+// exactly, so "Type" isn't type. Other keys are ignored, a key set to null counts as
+// absent, and a key that appears twice keeps its last value. If a type is defined twice,
+// the last definition is used. It returns an error if the model isn't a JSON object, if
+// type_definitions is missing, null or empty (as in the response that wraps the model), if
+// a type definition has no type, or if a field it reads has the wrong JSON type.
 //
 // [Aliases.Resolve] puts every check in exactly one group, and doesn't change its input.
 // The same model and checks, in the same order, always give the same groups and

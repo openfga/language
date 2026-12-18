@@ -901,15 +901,27 @@ func TestNewAliasesNamesTheTypeDefinitionWithoutAType(t *testing.T) {
 	}
 }
 
-func TestAModelWithoutTypesSendsEverythingAsIs(t *testing.T) {
+// TestNewAliasesRejectsAModelWithoutTypeDefinitions makes sure merging can't be silently
+// off, as it would be if every check were sent as is.
+func TestNewAliasesRejectsAModelWithoutTypeDefinitions(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{`{}`, `{"type_definitions": []}`, `{"type_definitions": null}`} {
-		t.Run(model, func(t *testing.T) {
+	models := map[string]string{
+		"an empty object":                    `{}`,
+		"null type_definitions":              `{"type_definitions": null}`,
+		"empty type_definitions":             `{"type_definitions": []}`,
+		"a ReadAuthorizationModel response":  `{"authorization_model": ` + documentModel + `}`,
+		"a model with only its other fields": `{"id": "01J", "schema_version": "1.1", "conditions": {}}`,
+	}
+
+	for name, model := range models {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			groups := newAliases(t, model).Resolve([]equivalentchecks.Check{check("a", nil), check("b", nil)})
-			requireEqual(t, []equivalentchecks.Group{asIs("a", "can_view", 0), asIs("b", "can_view", 1)}, groups)
+			aliases, err := equivalentchecks.NewAliases([]byte(model))
+			if err == nil || !strings.Contains(err.Error(), "no type_definitions") || aliases != nil {
+				t.Fatalf("got %v and error %v, want an error that there are no type_definitions", aliases, err)
+			}
 		})
 	}
 }

@@ -17,8 +17,8 @@ type relation struct {
 	final string
 }
 
-// NewAliases reads a model's JSON, as the API returns it. The package docs say what it
-// reads and when it fails.
+// NewAliases reads the JSON of an AuthorizationModel object, not of a ReadAuthorizationModel
+// response. The package docs say what it reads and when it fails.
 func NewAliases(modelJSON []byte) (*Aliases, error) {
 	definitions, err := readTypeDefinitions(modelJSON)
 	if err != nil {

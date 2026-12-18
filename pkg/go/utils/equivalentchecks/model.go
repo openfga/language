@@ -11,7 +11,11 @@ import (
 // The model is read through maps, not structs, because encoding/json matches struct field
 // names case-insensitively, and the JS and Python versions match keys exactly.
 
-var errNoModel = errors.New("equivalentchecks: the authorization model is null")
+var (
+	errNoModel = errors.New("equivalentchecks: the authorization model is null")
+	errNoTypes = errors.New("equivalentchecks: the authorization model has no type_definitions " +
+		"(pass the authorization_model object, not the response that holds it)")
+)
 
 // jsonObject is a JSON object's members by exact key. It's nil for null.
 type jsonObject map[string]json.RawMessage
@@ -39,6 +43,11 @@ func readTypeDefinitions(modelJSON []byte) ([]typeDefinition, error) {
 	var definitions []jsonObject
 	if err := decodeMember(model, "type_definitions", &definitions); err != nil {
 		return nil, fmt.Errorf("equivalentchecks: can't read the authorization model: %w", err)
+	}
+
+	// Without types every check would be sent as is, so merging would be silently off.
+	if len(definitions) == 0 {
+		return nil, errNoTypes
 	}
 
 	result := make([]typeDefinition, 0, len(definitions))

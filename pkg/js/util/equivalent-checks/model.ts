@@ -77,7 +77,7 @@ function resolveAliases(rewrites: Readonly<Record<string, unknown>>, path: strin
     const chain: string[] = [];
     let final: string | undefined;
 
-    for (let current = name; ; ) {
+    for (let current = name; ;) {
       if (!targets.has(current) || onChain.has(current)) {
         // A missing relation or a loop: the chain has no final relation.
         break;

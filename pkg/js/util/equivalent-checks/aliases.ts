@@ -32,7 +32,8 @@ export class Aliases {
    *
    * @param model - `response.authorization_model` from ReadAuthorizationModel, or a model's JSON
    *   parsed with `JSON.parse`. Not the whole response, which has no `type_definitions`.
-   * @throws TypeError if the model is missing or isn't in the API's JSON shape.
+   * @throws TypeError if the model is missing, isn't in the API's JSON shape, or has no
+   *   `type_definitions` (missing, null or empty), since then no check could be merged.
    */
   constructor(model: AuthorizationModelLike) {
     this.types = readModel(model);

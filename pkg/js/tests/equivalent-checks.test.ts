@@ -744,15 +744,24 @@ describe("new Aliases", () => {
     expect(resolve([check("a", { relation: "a" })], aliases)).toEqual([sent]);
   });
 
-  it.each<[string, AuthorizationModelLike]>([
+  // Without types every check would be sent as is, so merging would be silently off.
+  it.each<[string, unknown]>([
     ["{}", {}],
-    ["null type_definitions", { type_definitions: null }],
-    ["no type definitions", { type_definitions: [] }],
-    ["types without relations", { type_definitions: [{ type: "user" }, { type: "document", relations: null }] }],
-  ])("sends everything as is for a model with %s", (_, model) => {
-    const checks = [check("a"), check("b")];
+    ["type_definitions that are null", { type_definitions: null }],
+    ["type_definitions that are empty", { type_definitions: [] }],
+    ["the ReadAuthorizationModel response instead of its authorization_model", { authorization_model: MODEL }],
+  ])("throws for a model with %s", (_, model) => {
+    expect(() => new Aliases(model as AuthorizationModelLike)).toThrow(
+      new TypeError(
+        "The authorization model has no type_definitions (pass the authorization_model object, not the response that holds it)",
+      ),
+    );
+  });
 
-    expect(resolve(checks, new Aliases(model))).toEqual(["a can_view a (as is)", "b can_view b (as is)"]);
+  it("sends everything as is for a model with types without relations", () => {
+    const aliases = new Aliases({ type_definitions: [{ type: "user" }, { type: "document", relations: null }] });
+
+    expect(resolve([check("a"), check("b")], aliases)).toEqual(["a can_view a (as is)", "b can_view b (as is)"]);
   });
 
   it("accepts the JSON a model is read as", () => {

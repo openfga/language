@@ -843,7 +843,7 @@ describe("new Aliases", () => {
   ])("throws for a model with %s", (_, model) => {
     expect(() => new Aliases(model as AuthorizationModelLike)).toThrow(
       new TypeError(
-        "The authorization model has no type_definitions (pass the authorization_model object, not the response that holds it)",
+        "The authorization model has no type_definitions (for a ReadAuthorizationModel response, pass its authorization_model)",
       ),
     );
   });

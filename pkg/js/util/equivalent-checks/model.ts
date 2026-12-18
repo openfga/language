@@ -43,7 +43,7 @@ export function readModel(model: AuthorizationModelLike): Map<string, Relations>
   // Without types every check would be sent as is, so merging would be silently off.
   if (typeDefinitions.length === 0) {
     throw new TypeError(
-      "The authorization model has no type_definitions (pass the authorization_model object, not the response that holds it)",
+      "The authorization model has no type_definitions (for a ReadAuthorizationModel response, pass its authorization_model)",
     );
   }
 

@@ -19,7 +19,7 @@ type Check struct {
 	Relation      string
 	Object        string
 
-	// Context is nil for no context. The package docs say which contexts can be compared.
+	// Context is nil for no context. The package docs say how contexts are compared.
 	Context map[string]any
 
 	// ContextualTuples is nil for no contextual tuples. A non-nil empty slice is an empty

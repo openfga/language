@@ -2,6 +2,7 @@ package equivalentchecks_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -66,52 +67,31 @@ func asIs(id, relation string, member int) equivalentchecks.Group {
 	return equivalentchecks.Group{CorrelationID: id, Relation: relation, Members: []int{member}, AsIs: true}
 }
 
-// nested returns depth objects, one inside the other, around the number 1. Depth must be
-// at least 1.
-func nested(depth int) map[string]any {
-	value := map[string]any{"k": 1}
-	for range depth - 1 {
-		value = map[string]any{"k": value}
-	}
+// celsius writes itself as a string, like "20C".
+type celsius float64
 
-	return value
+func (c celsius) MarshalJSON() ([]byte, error) {
+	return json.Marshal(strconv.FormatFloat(float64(c), 'f', -1, 64) + "C")
 }
 
-// encodingPanics fails loudly if json.Marshal calls its method. A method could encode a
-// different value each time, or change the caller's values, so it must never be called.
-type encodingPanics struct{}
+// tag writes itself as text. It isn't a string, so json.Marshal calls MarshalText for keys too.
+type tag int
 
-func (encodingPanics) MarshalJSON() ([]byte, error) {
-	panic("MarshalJSON was called")
+func (t tag) MarshalText() ([]byte, error) {
+	return []byte("tag-" + strconv.Itoa(int(t))), nil
 }
 
-// textPanics is like encodingPanics, for MarshalText.
-type textPanics string
+var errEncoding = errors.New("can't encode")
 
-func (textPanics) MarshalText() ([]byte, error) {
-	panic("MarshalText was called")
-}
+// failsJSON and failsText can't be encoded.
+type (
+	failsJSON struct{}
+	failsText int
+)
 
-// jsonInt is an int, which could be compared, with its own MarshalJSON.
-type jsonInt int
+func (failsJSON) MarshalJSON() ([]byte, error) { return nil, errEncoding }
 
-func (jsonInt) MarshalJSON() ([]byte, error) {
-	panic("MarshalJSON was called")
-}
-
-// pointerJSONInt has MarshalJSON on its pointer, which json.Marshal calls for a list item.
-type pointerJSONInt int
-
-func (*pointerJSONInt) MarshalJSON() ([]byte, error) {
-	panic("MarshalJSON was called")
-}
-
-// pointerTextInt is like pointerJSONInt, for MarshalText.
-type pointerTextInt int
-
-func (*pointerTextInt) MarshalText() ([]byte, error) {
-	panic("MarshalText was called")
-}
+func (failsText) MarshalText() ([]byte, error) { return nil, errEncoding }
 
 func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 	t.Parallel()
@@ -123,36 +103,26 @@ func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 	*pointerCycle = pointerCycle
 
 	values := map[string]map[string]any{
-		"NaN":                                    {"x": math.NaN()},
-		"infinity":                               {"x": math.Inf(-1)},
-		"a number too large":                     {"x": json.Number("1e400")},
-		"a complex number":                       {"x": complex(1, 2)},
-		"a channel":                              {"x": make(chan int)},
-		"a function":                             {"x": func() {}},
-		"a map cycle":                            cycle,
-		"a pointer cycle":                        {"x": pointerCycle},
-		"nesting deeper than 100":                nested(101),
-		"time.Time":                              {"at": time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
-		"json.RawMessage with a lone \\ud800":    {"x": json.RawMessage(`"\ud800"`)},
-		"json.RawMessage in a map":               {"x": json.RawMessage(`1`)},
-		"a struct in a map":                      {"x": struct{ X int }{1}},
-		"a pointer to a struct in a map":         {"x": &struct{ X int }{1}},
-		"[]byte":                                 {"x": []byte("abc")},
-		"a MarshalJSON method in a map":          {"x": []any{encodingPanics{}}},
-		"a MarshalText method in a map":          {"x": textPanics("a")},
-		"a map with MarshalText keys":            {"x": map[textPanics]any{"y": 1}},
-		"a map with int keys":                    {"x": map[int]any{1: "y"}},
-		"an int with MarshalJSON":                {"x": jsonInt(1)},
-		"a list with MarshalJSON on the pointer": {"x": []pointerJSONInt{1}},
-		"a list with MarshalText on the pointer": {"x": []pointerTextInt{1}},
-		"invalid UTF-8 in a string":              {"x": "\xff"},
-		"invalid UTF-8 in a key":                 {"\xff": 1},
+		"NaN":                            {"x": math.NaN()},
+		"infinity":                       {"x": math.Inf(-1)},
+		"an invalid json.Number":         {"x": json.Number("1x")},
+		"a complex number":               {"x": complex(1, 2)},
+		"a channel":                      {"x": make(chan int)},
+		"a function":                     {"x": func() {}},
+		"a map cycle":                    cycle,
+		"a pointer cycle":                {"x": pointerCycle},
+		"a map with bool keys":           {"x": map[bool]any{true: 1}},
+		"a struct with a channel":        {"x": struct{ C chan int }{}},
+		"a MarshalJSON error":            {"x": []any{failsJSON{}}},
+		"a MarshalText error":            {"x": failsText(1)},
+		"a MarshalText error in a key":   {"x": map[failsText]any{1: 1}},
+		"invalid JSON from a RawMessage": {"x": json.RawMessage(`{`)},
 	}
 
 	aliases := newAliases(t, documentModel)
-	plain := map[string]any{"x": 1}
+	simple := map[string]any{"x": 1}
 
-	// The two checks with plain values still merge.
+	// The two checks with values that can be compared still merge.
 	expected := []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1), group("merged-1", "viewer", 2, 3)}
 
 	for name, value := range values {
@@ -162,8 +132,8 @@ func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 			groups := aliases.Resolve([]equivalentchecks.Check{
 				check("a", value),
 				check("b", value),
-				check("c", plain),
-				check("d", plain),
+				check("c", simple),
+				check("d", simple),
 			})
 			requireEqual(t, expected, groups)
 		})
@@ -174,91 +144,12 @@ func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 			groups := aliases.Resolve([]equivalentchecks.Check{
 				checkWithConditionContext("a", value),
 				checkWithConditionContext("b", value),
-				checkWithConditionContext("c", plain),
-				checkWithConditionContext("d", plain),
+				checkWithConditionContext("c", simple),
+				checkWithConditionContext("d", simple),
 			})
 			requireEqual(t, expected, groups)
 		})
 	}
-}
-
-func TestNestingUpTo100IsCompared(t *testing.T) {
-	t.Parallel()
-
-	aliases := newAliases(t, documentModel)
-
-	groups := aliases.Resolve([]equivalentchecks.Check{check("a", nested(100)), check("b", nested(100))})
-	requireEqual(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}, groups)
-
-	groups = aliases.Resolve([]equivalentchecks.Check{check("a", nested(101)), check("b", nested(101))})
-	requireEqual(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}, groups)
-}
-
-// contextWithValues returns a tree-shaped context with exactly count values (at least 2):
-// the context, a list, objects with one member each, and a last member if count is odd.
-func contextWithValues(count int) map[string]any {
-	objects := (count - 2) / 2
-
-	list := make([]any, 0, objects)
-	for i := range objects {
-		list = append(list, map[string]any{"a": i})
-	}
-
-	context := map[string]any{"x": list}
-	if count%2 == 1 {
-		context["y"] = true
-	}
-
-	return context
-}
-
-func TestAContextWithUpTo100000ValuesIsCompared(t *testing.T) {
-	t.Parallel()
-
-	aliases := newAliases(t, documentModel)
-	merged := []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}
-	separate := []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}
-
-	for _, test := range []struct {
-		values int
-		want   []equivalentchecks.Group
-	}{{100_000, merged}, {100_001, separate}} {
-		context := contextWithValues(test.values)
-
-		requireEqual(t, test.want, aliases.Resolve([]equivalentchecks.Check{check("a", context), check("b", context)}))
-		requireEqual(t, test.want, aliases.Resolve([]equivalentchecks.Check{
-			checkWithConditionContext("a", context),
-			checkWithConditionContext("b", context),
-		}))
-	}
-}
-
-// TestAContextThatExpandsExponentiallyIsNotCompared would take years without the cap on
-// values: the context is 50 Go slices, but 2^50 values in JSON.
-func TestAContextThatExpandsExponentiallyIsNotCompared(t *testing.T) {
-	t.Parallel()
-
-	var value any = true
-	for range 50 {
-		value = []any{value, value}
-	}
-
-	context := map[string]any{"x": value}
-	aliases := newAliases(t, documentModel)
-	want := []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1), group("merged-1", "viewer", 2, 3)}
-
-	requireEqual(t, want, aliases.Resolve([]equivalentchecks.Check{
-		check("a", context),
-		check("b", context),
-		check("c", nil),
-		check("d", nil),
-	}))
-	requireEqual(t, want, aliases.Resolve([]equivalentchecks.Check{
-		checkWithConditionContext("a", context),
-		checkWithConditionContext("b", context),
-		checkWithConditionContext("c", nil),
-		checkWithConditionContext("d", nil),
-	}))
 }
 
 func TestAValueThatCantBeComparedDoesNotStopOtherChecksMerging(t *testing.T) {
@@ -416,8 +307,10 @@ func TestContextualTuplesThatRepeatAfterEncodingAreSentAsIs(t *testing.T) {
 	requireEqual(t, []equivalentchecks.Group{asIs("a", "can_view", 0), asIs("b", "can_view", 1)}, groups)
 }
 
-func TestNumbersCompareAsDoubles(t *testing.T) {
+func TestContextsAreComparedByTheirJSON(t *testing.T) {
 	t.Parallel()
+
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	tests := []struct {
 		name  string
@@ -427,41 +320,61 @@ func TestNumbersCompareAsDoubles(t *testing.T) {
 		{"int and float64", 1, 1.0, true},
 		{"int64 and uint8", int64(7), uint8(7), true},
 		{"float32 and float64", float32(1.5), 1.5, true},
-		{"json.Number and float64", json.Number("1.50"), 1.5, true},
-		{"json.Number with an exponent", json.Number("15e-1"), 1.5, true},
-		{"integers that are the same double", int64(9007199254740993), float64(9007199254740992), true},
-		{"the largest uint64 and 2^64", uint64(math.MaxUint64), math.Ldexp(1, 64), true},
-		// The server, like strconv.ParseFloat, reads a number too small for a double as 0.
-		{"a number that underflows and 0", json.Number("1e-400"), 0, true},
-		{"a negative number that underflows and -0", json.Number("-1e-400"), math.Copysign(0, -1), true},
+		{"json.Number and float64", json.Number("1.5"), 1.5, true},
+		{"a struct and a map", struct{ X int }{1}, map[string]any{"X": 1}, true},
+		{"a struct and a pointer to it", struct{ X int }{1}, &struct{ X int }{1}, true},
+		{"time.Time and its text", at, "2026-01-01T00:00:00Z", true},
+		{"[]byte and its base64", []byte("abc"), "YWJj", true},
+		{"json.RawMessage and its value", json.RawMessage(` [1, 2] `), []any{1, 2}, true},
+		{"a MarshalJSON method and its output", celsius(20), "20C", true},
+		{"a MarshalText method and its output", tag(1), "tag-1", true},
+		{"MarshalText keys and their text", map[tag]int{1: 1}, map[string]any{"tag-1": 1}, true},
+		{"int keys and their text", map[int]any{1: "y"}, map[string]any{"1": "y"}, true},
+		// json.Marshal writes every invalid byte as the escape \ufffd, and U+FFFD itself as is.
+		{"different invalid UTF-8", "\xff", "\xfe", true},
+		{"invalid UTF-8 and U+FFFD", "\xff", "\ufffd", false},
+		{"json.Number 1 and 1.0", json.Number("1"), json.Number("1.0"), false},
+		{"json.Number with an exponent", json.Number("15e-1"), 1.5, false},
+		{"integers that are the same double", int64(9007199254740993), float64(9007199254740992), false},
 		{"0 and -0", 0, math.Copysign(0, -1), false},
 		{"0 and json.Number -0", 0, json.Number("-0"), false},
 		{"true and 1", true, 1, false},
 		{"a string and a number", "1", 1, false},
 		{"null and 0", nil, 0, false},
+		{"lists in a different order", []any{1, 2}, []any{2, 1}, false},
 	}
 
 	aliases := newAliases(t, documentModel)
+	merged := []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}
+	separate := []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}
 
 	for _, test := range tests {
+		want := separate
+		if test.merge {
+			want = merged
+		}
+
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			groups := aliases.Resolve([]equivalentchecks.Check{
+			requireEqual(t, want, aliases.Resolve([]equivalentchecks.Check{
 				check("a", map[string]any{"x": test.a}),
 				check("b", map[string]any{"x": test.b}),
-			})
+			}))
+		})
 
-			if test.merge {
-				requireEqual(t, []equivalentchecks.Group{group("merged-1", "viewer", 0, 1)}, groups)
-			} else {
-				requireEqual(t, []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1)}, groups)
-			}
+		t.Run(test.name+" in a condition", func(t *testing.T) {
+			t.Parallel()
+
+			requireEqual(t, want, aliases.Resolve([]equivalentchecks.Check{
+				checkWithConditionContext("a", map[string]any{"x": test.a}),
+				checkWithConditionContext("b", map[string]any{"x": test.b}),
+			}))
 		})
 	}
 }
 
-func TestPlainValuesOfDifferentGoTypesAreComparedByTheirJSON(t *testing.T) {
+func TestValuesOfDifferentGoTypesAreComparedByTheirJSON(t *testing.T) {
 	t.Parallel()
 
 	type name string
@@ -476,7 +389,7 @@ func TestPlainValuesOfDifferentGoTypesAreComparedByTheirJSON(t *testing.T) {
 		check("b", value(map[string]any{"x": 1.0, "list": []any{"a", json.Number("2")}})),
 		check("c", value(&map[string]any{"x": int8(1), "list": [2]any{"a", uint(2)}})),
 		check("d", value(attributes{"x": &one, "list": []any{name("a"), float32(2)}})),
-		check("e", value(map[name]any{"list": []any{"a", 2}, "x": json.Number("1.0")})),
+		check("e", value(map[name]any{"list": []any{"a", 2}, "x": json.Number("1")})),
 		check("f", value(map[string]int{"x": 1})),
 	})
 

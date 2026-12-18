@@ -7,9 +7,8 @@ import (
 	"github.com/openfga/language/pkg/go/utils/equivalentchecks"
 )
 
-// TestValuesThatCouldEncodeAlikeAreNotMerged pins how keys are encoded. Each pair holds
-// different values that would get the same key if a length, a bracket or a type tag were
-// left out of it.
+// TestValuesThatCouldEncodeAlikeAreNotMerged pins how keys are built. Each pair holds
+// different values that would get the same key if a length or a bracket were left out.
 func TestValuesThatCouldEncodeAlikeAreNotMerged(t *testing.T) {
 	t.Parallel()
 

@@ -10,19 +10,14 @@
 //   - Exact repeats: the same check passed more than once.
 //
 // Checks merge only if their final relation, user, object, context and contextual tuples
-// all match. A context matches only if the server would get exactly the same values:
-// numbers are compared as doubles, including the sign of zero; key order in objects
-// doesn't matter; order and repeats in lists do. No context doesn't match an empty one,
-// and no contextual tuples don't match an empty list. Contextual tuples can be in any
-// order. A value that can't be compared exactly is not merged.
-//
-// Only plain JSON values can be compared: maps with string keys, slices, arrays, numbers,
-// bools, nil and strings in valid UTF-8. A context holding anything else, like a struct,
-// time.Time, []byte (which encodes as base64), json.RawMessage or a type with its own
-// MarshalJSON, is not merged. Nor is a context with more than 100,000 values, so a value
-// that shares parts with itself can't make comparing it take longer than sending it. Every
-// JSON value counts once: the context itself, and each member value and list element at
-// any depth. Keys don't count, and a pointer counts as the value it holds.
+// all match. A context is compared by its json.Marshal encoding, which is what the SDK
+// sends: map keys come out sorted, so their order doesn't matter, while order and repeats
+// in lists do. Values that encode differently don't merge, even if the server reads them
+// the same, like json.Number("1") and json.Number("1.0"), or integers that are the same
+// double. A context json.Marshal can't encode, like one holding NaN, an infinity, a
+// channel or a cycle, is not merged. Encoding calls any MarshalJSON or MarshalText methods
+// in the context, as sending it does. No context doesn't match an empty one, and no
+// contextual tuples don't match an empty list. Contextual tuples can be in any order.
 //
 // Every group is sent with its final relation, a group of one too. These checks are sent
 // exactly as written, with the caller's relation, and are never merged:

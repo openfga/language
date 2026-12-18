@@ -2,6 +2,7 @@ package equivalentchecks_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"math"
 	"strconv"
 	"testing"
@@ -34,7 +35,7 @@ var (
 	fuzzRelations = []string{"viewer", "can_view", "can_comment", "editor", "can_edit", "can_share", "owner", "loop_a", "missing"}
 	fuzzObjects   = []string{"document:1", "document:2", "team:eng", "document"}
 	fuzzContexts  = []map[string]any{
-		nil, {}, {"x": 1}, {"x": 1.0}, {"x": math.Copysign(0, -1)}, {"x": "1"},
+		nil, {}, {"x": 1}, {"x": 1.0}, {"x": json.Number("1.0")}, {"x": math.Copysign(0, -1)}, {"x": "1"},
 		{"x": []any{1, 2}}, {"x": []any{2, 1}}, {"x": math.NaN()}, {"x": map[string]any{"y": nil}},
 	}
 	fuzzTuple  = equivalentchecks.Tuple{User: "user:anne", Relation: "viewer", Object: "document:2"}

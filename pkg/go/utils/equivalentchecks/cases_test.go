@@ -55,8 +55,7 @@ func TestSharedCases(t *testing.T) {
 
 	defer file.Close()
 
-	// Numbers stay as written, so comparing a sent context to the expected one also checks
-	// it's the first check's: 1.0 and 1 merge, but json.Number("1.0") != json.Number("1").
+	// Numbers are decoded as json.Number, so each context is sent as the file writes it.
 	decoder := json.NewDecoder(file)
 	decoder.UseNumber()
 	decoder.DisallowUnknownFields()

@@ -38,8 +38,6 @@ describe("validateDSL", () => {
           );
 
           for (let index = 0; index < errorsCount; index++) {
-            // We're asserting an error type against an JSON object here, it works but isn't type correct
-            // @ts-expect-error
             expect(exception.errors[index]).toMatchObject(testCase.expected_errors[index]);
           }
         }
@@ -75,8 +73,6 @@ describe("validateDSL", () => {
           );
 
           for (let index = 0; index < errorsCount; index++) {
-            // We're asserting an error type against an JSON object here, it works but isn't type correct
-            // @ts-expect-error
             expect(exception.errors[index]).toMatchObject(testCase.expected_errors[index]);
           }
         }
@@ -117,8 +113,6 @@ describe("validateJSON", () => {
           );
 
           for (let index = 0; index < errorsCount; index++) {
-            // We're asserting an error type against an JSON object here, it works but isn't type correct
-            // @ts-expect-error
             expect(exception.errors[index]).toMatchObject(testCase.expected_errors[index]);
           }
         }
@@ -158,8 +152,6 @@ describe("validateJSON", () => {
 
           for (let index = 0; index < errorsCount; index++) {
             expect(exception.errors[index].msg === testCase.expected_errors[index].msg);
-            // We're asserting an error type against an JSON object here, it works but isn't type correct
-            // @ts-expect-error
             expect(exception.errors[index].metadata).toMatchObject(testCase.expected_errors[index].metadata!);
           }
         }

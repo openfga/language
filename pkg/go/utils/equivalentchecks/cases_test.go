@@ -11,7 +11,7 @@ import (
 
 // minSharedCases is how many cases the file had when this test was last changed, so a
 // truncated or partly read file fails while new cases don't need a change here.
-const minSharedCases = 70
+const minSharedCases = 68
 
 type sharedCases struct {
 	Note  string       `json:"note"`

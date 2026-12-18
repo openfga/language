@@ -13,6 +13,8 @@
  * Callers that may have other values copy their checks into that form once, for example with
  * JSON.parse(JSON.stringify(checks)), and send that copy.
  *
+ * A check that takes more than 1,000,000 characters to compare (MAX_KEY_LENGTH) isn't merged.
+ *
  * openfga/js-sdk copies this folder at a pinned commit, so import only files in this folder.
  */
 export { Aliases } from "./aliases";

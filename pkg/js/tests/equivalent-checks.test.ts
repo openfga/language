@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "@jest/globals";
 import { Aliases, type AuthorizationModelLike, type Check, type Group, type Tuple } from "../util/equivalent-checks";
-import { appendValue, Keys, readTuples } from "../util/equivalent-checks/keys";
+import { appendValue, Keys, MAX_KEY_LENGTH, readTuples, stringsKey } from "../util/equivalent-checks/keys";
 import { reaches } from "../util/equivalent-checks/model";
 
 function alias(relation: string): object {
@@ -329,6 +329,87 @@ describe("Aliases.resolve", () => {
       ALIASES.resolve(checks);
 
       expect(reads.count).toBe(2);
+    });
+  });
+
+  describe("key length limit", () => {
+    const longString = (length: number) => "a".repeat(length);
+
+    it("merges a check whose key is MAX_KEY_LENGTH long, but not one character longer", () => {
+      // The key of a check without contextual tuples is its fields, its context's key and "-".
+      const context = (length: number) => ({ x: longString(length) });
+      const keyLength = (length: number) =>
+        stringsKey("viewer", "user:anne", "document:1").length + appendValue("", context(length)).length + 1;
+      const length = 999_954;
+      expect(keyLength(length)).toBe(MAX_KEY_LENGTH);
+
+      const at = [check("a", { context: context(length) }), check("b", { context: context(length) })];
+      const over = [check("a", { context: context(length + 1) }), check("b", { context: context(length + 1) })];
+
+      expect(resolve(at)).toEqual(["merged-1 viewer a,b"]);
+      expect(resolve(over)).toEqual(["a viewer a", "b viewer b"]);
+    });
+
+    it.each<[string, () => Partial<Check>]>([
+      ["a context", () => ({ context: { x: longString(MAX_KEY_LENGTH) } })],
+      ["a condition context", () => ({ contextualTuples: [conditionTuple({ x: longString(MAX_KEY_LENGTH) })] })],
+      [
+        "a context and a condition context together",
+        () => ({
+          context: { x: longString(MAX_KEY_LENGTH / 2) },
+          contextualTuples: [conditionTuple({ x: longString(MAX_KEY_LENGTH / 2) })],
+        }),
+      ],
+      ["a user", () => ({ user: `user:${longString(MAX_KEY_LENGTH)}` })],
+    ])("does not merge a check whose key is too long because of %s", (_, fields) => {
+      const checks = [check("a", fields()), check("b", fields()), check("c"), check("d")];
+
+      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b", "merged-1 viewer c,d"]);
+    });
+
+    it("sends as is a check whose contextual tuples are too long to key", () => {
+      const user = `user:${longString(MAX_KEY_LENGTH)}`;
+      const contextualTuples = [{ user, relation: "viewer", object: "document:2" }];
+
+      expect(resolve([check("a", { contextualTuples }), check("b", { contextualTuples })])).toEqual([
+        "a can_view a (as is)",
+        "b can_view b (as is)",
+      ]);
+    });
+
+    it("doesn't throw for a user of 200,000,000 characters in the check and its tuples", () => {
+      const user = `user:${longString(200_000_000)}`;
+      const contextualTuples = [
+        { user, relation: "viewer", object: "document:2" },
+        { user, relation: "can_view", object: "document:2" },
+      ];
+      const checks = [
+        check("a", { user, contextualTuples }),
+        check("b", { user, contextualTuples }),
+        check("c", { user }),
+        check("d", { user }),
+      ];
+
+      expect(resolve(checks)).toEqual(["a can_view a (as is)", "b can_view b (as is)", "c viewer c", "d viewer d"]);
+    });
+
+    it("stops early on a context that reuses one list, and doesn't merge it", () => {
+      // [v, v] 26 times over: 2^27 values in 26 lists. The lists count the reads of their items.
+      const reads = { count: 0 };
+      let value: unknown = true;
+      for (let level = 0; level < 26; level++) {
+        value = new Proxy([value, value], {
+          get(target, key, receiver) {
+            reads.count++;
+            return Reflect.get(target, key, receiver);
+          },
+        });
+      }
+      const context = { x: value };
+      const checks = [check("a", { context }), check("b", { context }), check("c"), check("d")];
+
+      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b", "merged-1 viewer c,d"]);
+      expect(reads.count).toBeLessThan(2 * MAX_KEY_LENGTH);
     });
   });
 

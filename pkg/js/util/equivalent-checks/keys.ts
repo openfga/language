@@ -3,8 +3,19 @@ import type { Check, Condition, Tuple } from "./types";
 /** The most contextual tuples the server accepts on a check. A check with more is sent as is. */
 const MAX_CONTEXTUAL_TUPLES = 100;
 
+/** The longest key a check can have and still be merged, in characters. */
+export const MAX_KEY_LENGTH = 1_000_000;
+
 // The key of no context, no contextual tuples or no condition.
 const ABSENT = "-";
+
+/** A short token for a key, and the length of the key it stands for. */
+interface Part {
+  readonly token: string;
+  readonly length: number;
+}
+
+const ABSENT_PART: Part = { token: ABSENT, length: ABSENT.length };
 
 /** Thrown for a value that can't be compared. */
 class NotComparable extends Error {}
@@ -29,8 +40,8 @@ const NO_TUPLES: Tuples = { asIs: false };
 
 /**
  * Reads a check's contextual tuples once. The check is sent as is if they aren't a list of tuples
- * with string fields, if there are more than the server accepts, or if they repeat a user,
- * relation and object, whatever their conditions.
+ * with string fields, if there are more than the server accepts, if they repeat a user, relation
+ * and object, whatever their conditions, or if those fields are too long to key.
  */
 export function readTuples(check: Check): Tuples {
   try {
@@ -44,6 +55,7 @@ export function readTuples(check: Check): Tuples {
 
     const seen = new Set<string>();
     const items: TupleItem[] = [];
+    let length = 0;
     for (let index = 0; index < tuples.length; index++) {
       const tuple: unknown = tuples[index];
       if (typeof tuple !== "object" || tuple === null) {
@@ -52,6 +64,12 @@ export function readTuples(check: Check): Tuples {
 
       const { user, relation, object, condition } = tuple as Partial<Tuple>;
       if (typeof user !== "string" || typeof relation !== "string" || typeof object !== "string") {
+        return AS_IS;
+      }
+
+      // Too long to check for repeats, so sent as is, which is always safe.
+      length += user.length + relation.length + object.length;
+      if (length > MAX_KEY_LENGTH) {
         return AS_IS;
       }
 
@@ -77,23 +95,33 @@ export function readTuples(check: Check): Tuples {
 export class Keys {
   // An ID for each context key, so a check's key stays short however large its context is.
   private readonly ids = new Map<string, number>();
-  // The ID of each context object's key, or null if it can't be compared.
-  private readonly contexts = new WeakMap<object, number | null>();
+  // The key of each context object, or null if it can't be compared.
+  private readonly contexts = new WeakMap<object, Part | null>();
 
   /**
    * Returns a key that's equal only for checks with these fields whose context and contextual
-   * tuples the server sees as equal, or undefined if they can't be compared.
+   * tuples the server sees as equal, or undefined if they can't be compared or the key, with each
+   * context's key in full, would pass MAX_KEY_LENGTH.
    */
   check(check: Check, fields: string, tuples: readonly TupleItem[] | undefined): string | undefined {
     try {
       const context = this.context(check);
-      if (tuples === undefined) {
-        return fields + context + ABSENT;
+      let length = fields.length + context.length + (tuples === undefined ? ABSENT.length : "[]".length);
+      const keys: string[] = [];
+      for (const tuple of tuples ?? []) {
+        const condition = this.condition(tuple.condition);
+        length += tuple.fields.length + condition.length;
+        if (length > MAX_KEY_LENGTH) {
+          return undefined;
+        }
+        keys.push(tuple.fields + condition.token);
+      }
+      if (length > MAX_KEY_LENGTH) {
+        return undefined;
       }
 
       // Sorted, so order doesn't matter but repeats would.
-      const keys = tuples.map((tuple) => tuple.fields + this.condition(tuple.condition));
-      return `${fields}${context}[${keys.sort().join("")}]`;
+      return fields + context.token + (tuples === undefined ? ABSENT : `[${keys.sort().join("")}]`);
     } catch {
       // Not plain data, a cycle, nesting too deep for the stack, or a getter or proxy that threw.
       return undefined;
@@ -101,48 +129,55 @@ export class Keys {
   }
 
   // The key of the owner's context. Throws if it can't be compared.
-  private context(owner: { readonly context?: unknown }): string {
+  private context(owner: { readonly context?: unknown }): Part {
     const context = owner.context;
     if (context === undefined || context === null) {
-      return ABSENT;
+      return ABSENT_PART;
     }
     if (typeof context !== "object" || Array.isArray(context)) {
       throw new NotComparable();
     }
 
-    let id = this.contexts.get(context);
-    if (id === undefined) {
+    let part = this.contexts.get(context);
+    if (part === undefined) {
       // Stays null if the walk throws, so a context that can't be compared is walked once.
       this.contexts.set(context, null);
-      id = this.idOf(appendValue("", context));
-      this.contexts.set(context, id);
+      part = this.intern(appendValue("", context));
+      this.contexts.set(context, part);
     }
-    if (id === null) {
+    if (part === null) {
       throw new NotComparable();
     }
-    return `{${id}}`;
+    return part;
   }
 
   // The key of a tuple's condition. Throws if it can't be compared.
-  private condition(condition: unknown): string {
+  private condition(condition: unknown): Part {
     if (condition === undefined || condition === null) {
-      return ABSENT;
+      return ABSENT_PART;
     }
 
     const { name } = condition as Partial<Condition>;
     if (typeof name !== "string") {
       throw new NotComparable();
     }
-    return appendString("", name) + this.context(condition as Partial<Condition>);
+    const context = this.context(condition as Partial<Condition>);
+    const nameKey = appendString("", name);
+    return { token: nameKey + context.token, length: nameKey.length + context.length };
   }
 
-  private idOf(key: string): number {
+  // Gives each distinct context key a short ID.
+  private intern(key: string): Part {
+    if (key.length > MAX_KEY_LENGTH) {
+      throw new NotComparable();
+    }
+
     let id = this.ids.get(key);
     if (id === undefined) {
       id = this.ids.size;
       this.ids.set(key, id);
     }
-    return id;
+    return { token: `{${id}}`, length: key.length };
   }
 }
 
@@ -156,6 +191,11 @@ export function stringsKey(...texts: string[]): string {
  * sorted. Throws for anything but plain data.
  */
 export function appendValue(key: string, value: unknown): string {
+  // Checked before each value, so a value reused many times stops early.
+  if (key.length > MAX_KEY_LENGTH) {
+    throw new NotComparable();
+  }
+
   switch (typeof value) {
     case "boolean":
       return key + (value ? "t" : "f");

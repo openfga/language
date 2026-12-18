@@ -1,4 +1,4 @@
-import { Keys, readTuples, stringsKey, type TupleItem } from "./keys";
+import { Keys, MAX_KEY_LENGTH, readTuples, stringsKey, type TupleItem } from "./keys";
 import { reaches, readModel, type Relations } from "./model";
 import type { AuthorizationModelLike, Check, Group } from "./types";
 
@@ -6,7 +6,7 @@ import type { AuthorizationModelLike, Check, Group } from "./types";
 interface Plan {
   /** The relation to send the check with, or undefined to send it as is. */
   readonly final?: string;
-  /** A key of the final relation, user and object. */
+  /** A key of the final relation, user and object, or undefined if it would be too long. */
   readonly fields?: string;
   /** The contextual tuples, or undefined for none. */
   readonly tuples?: readonly TupleItem[];
@@ -86,6 +86,11 @@ export class Aliases {
       return AS_IS;
     }
 
+    // A check too long to key is a group of its own.
+    if (final.length + user.length + object.length > MAX_KEY_LENGTH) {
+      return { final };
+    }
+
     return { final, fields: stringsKey(final, user, object), tuples: tuples.items };
   }
 
@@ -145,7 +150,7 @@ function groupKeys(checks: readonly Check[], plans: readonly Plan[]): string[] {
 
   // Every key but "#<index>" starts with the fields, whose own key starts with a digit.
   return plans.map(({ fields, tuples }, index) => {
-    // A check sent as is is a group of its own.
+    // A check sent as is, or too long to key, is a group of its own.
     if (fields === undefined) {
       return `#${index}`;
     }

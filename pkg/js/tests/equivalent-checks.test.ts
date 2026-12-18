@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "@jest/globals";
 import { Aliases, type AuthorizationModelLike, type Check, type Group, type Tuple } from "../util/equivalent-checks";
-import { appendValue, Keys } from "../util/equivalent-checks/keys";
+import { appendValue, Keys, readTuples } from "../util/equivalent-checks/keys";
 import { reaches } from "../util/equivalent-checks/model";
 
 function alias(relation: string): object {
@@ -242,7 +242,7 @@ describe("Aliases.resolve", () => {
       expect(resolve(checks)).toEqual(["merged-1 viewer a,b"]);
     });
 
-    it("only reads the context of checks that could merge", () => {
+    it("only reads the contexts of checks that could merge", () => {
       let reads = 0;
       const context = () =>
         new Proxy(
@@ -261,6 +261,13 @@ describe("Aliases.resolve", () => {
 
       const otherUsers = [check("a", { context: context() }), check("b", { user: "user:bob", context: context() })];
       expect(resolve(otherUsers)).toEqual(["a viewer a", "b viewer b"]);
+      expect(reads).toBe(0);
+
+      const inConditions = [
+        check("a", { contextualTuples: [conditionTuple(context())] }),
+        check("b", { user: "user:bob", contextualTuples: [conditionTuple(context())] }),
+      ];
+      expect(resolve(inConditions)).toEqual(["a viewer a", "b viewer b"]);
       expect(reads).toBe(0);
 
       const sameUser = [check("a", { context: context() }), check("b", { context: context() })];
@@ -442,9 +449,11 @@ describe("Aliases.resolve", () => {
     });
 
     it("keeps a tuple's key short, whatever its condition context holds", () => {
-      const { key } = new Keys().contextualTuples(check("a", { contextualTuples: [conditionTuple({ x: '"' })] }));
+      const withTuple = check("a", { contextualTuples: [conditionTuple({ x: '"' })] });
 
-      expect(key).toBe("[9:user:anne6:viewer10:document:21:c{0}]");
+      expect(new Keys().check(withTuple, "f", readTuples(withTuple).items)).toBe(
+        "f-[9:user:anne6:viewer10:document:21:c{0}]",
+      );
     });
   });
 

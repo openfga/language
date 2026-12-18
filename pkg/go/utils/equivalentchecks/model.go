@@ -14,7 +14,7 @@ import (
 var (
 	errNoModel = errors.New("equivalentchecks: the authorization model is null")
 	errNoTypes = errors.New("equivalentchecks: the authorization model has no type_definitions " +
-		"(pass the authorization_model object, not the response that holds it)")
+		"(for a ReadAuthorizationModel response, pass its authorization_model)")
 )
 
 // jsonObject is a JSON object's members by exact key. It's nil for null.

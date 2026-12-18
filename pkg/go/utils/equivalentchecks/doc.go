@@ -16,8 +16,10 @@
 // the same, like json.Number("1") and json.Number("1.0"), or integers that are the same
 // double. A context json.Marshal can't encode, like one holding NaN, an infinity, a
 // channel or a cycle, is not merged. Encoding calls any MarshalJSON or MarshalText methods
-// in the context, as sending it does. No context doesn't match an empty one, and no
-// contextual tuples don't match an empty list. Contextual tuples can be in any order.
+// in the context, as sending it does. Invalid UTF-8 in a context is compared as encoded,
+// where each invalid byte is the escape for U+FFFD, as it's sent. No context doesn't match
+// an empty one, and no contextual tuples don't match an empty list. Contextual tuples can
+// be in any order.
 //
 // Every group is sent with its final relation, a group of one too. These checks are sent
 // exactly as written, with the caller's relation, and are never merged:
@@ -47,14 +49,19 @@
 // exactly, so "Type" isn't type. Other keys are ignored, a key set to null counts as
 // absent, and a key that appears twice keeps its last value. If a type is defined twice,
 // the last definition is used. It returns an error if the model isn't a JSON object, if
-// type_definitions is missing, null or empty (as in the response that wraps the model), if
+// type_definitions is missing (as in the response that wraps the model), null or empty, if
 // a type definition has no type, or if a field it reads has the wrong JSON type.
 //
 // [Aliases.Resolve] puts every check in exactly one group, and doesn't change its input.
 // The same model and checks, in the same order, always give the same groups and
-// correlation IDs. A group of one, and every check sent as is, keeps the caller's
-// correlation ID. A merged group gets merged-1, merged-2 and so on, in the order of the
-// groups, skipping any ID a caller uses, so caller IDs must be unique.
+// correlation IDs. These guarantees, and that merged checks get the same answer, need any
+// MarshalJSON and MarshalText methods in contexts to always return the same output and
+// change nothing: Resolve calls them for checks that could merge, before the SDK calls
+// them again to send the checks, and doesn't recover their panics.
+//
+// A group of one, and every check sent as is, keeps the caller's correlation ID. A merged
+// group gets merged-1, merged-2 and so on, in the order of the groups, skipping any ID a
+// caller uses, so caller IDs must be unique.
 //
 // The rules are in the RFC:
 // https://github.com/openfga/rfcs/blob/main/20261106-sdk-batch-check-merge-equivalent-checks.md

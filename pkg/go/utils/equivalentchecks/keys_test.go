@@ -9,6 +9,7 @@ import (
 
 // TestValuesThatCouldEncodeAlikeAreNotMerged pins how keys are built. Each pair holds
 // different values that would get the same key if a length or a bracket were left out.
+// Contexts are keyed by json.Marshal, so their pairs guard a change to that.
 func TestValuesThatCouldEncodeAlikeAreNotMerged(t *testing.T) {
 	t.Parallel()
 
@@ -54,6 +55,19 @@ func TestValuesThatCouldEncodeAlikeAreNotMerged(t *testing.T) {
 		first.ContextualTuples = []equivalentchecks.Tuple{{User: "user:ab", Relation: "c", Object: "document:1"}}
 		second := check("b", nil)
 		second.ContextualTuples = []equivalentchecks.Tuple{{User: "user:a", Relation: "bc", Object: "document:1"}}
+
+		requireEqual(t, separate, aliases.Resolve([]equivalentchecks.Check{first, second}))
+	})
+
+	t.Run("no condition and a condition with no name", func(t *testing.T) {
+		t.Parallel()
+
+		first := check("a", nil)
+		first.ContextualTuples = []equivalentchecks.Tuple{{User: "user:a", Relation: "viewer", Object: "document:1"}}
+		second := check("b", nil)
+		second.ContextualTuples = []equivalentchecks.Tuple{{
+			User: "user:a", Relation: "viewer", Object: "document:1", Condition: &equivalentchecks.Condition{},
+		}}
 
 		requireEqual(t, separate, aliases.Resolve([]equivalentchecks.Check{first, second}))
 	})

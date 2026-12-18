@@ -93,7 +93,7 @@ func (failsJSON) MarshalJSON() ([]byte, error) { return nil, errEncoding }
 
 func (failsText) MarshalText() ([]byte, error) { return nil, errEncoding }
 
-func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
+func TestValuesThatCantBeEncodedAreNotMerged(t *testing.T) {
 	t.Parallel()
 
 	cycle := map[string]any{}
@@ -122,7 +122,7 @@ func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 	aliases := newAliases(t, documentModel)
 	simple := map[string]any{"x": 1}
 
-	// The two checks with values that can be compared still merge.
+	// The two checks with values that can be encoded still merge.
 	expected := []equivalentchecks.Group{group("a", "viewer", 0), group("b", "viewer", 1), group("merged-1", "viewer", 2, 3)}
 
 	for name, value := range values {
@@ -152,7 +152,29 @@ func TestValuesThatCantBeComparedAreNotMerged(t *testing.T) {
 	}
 }
 
-func TestAValueThatCantBeComparedDoesNotStopOtherChecksMerging(t *testing.T) {
+// panicsJSON panics when it's encoded.
+type panicsJSON struct{}
+
+func (panicsJSON) MarshalJSON() ([]byte, error) { panic("can't encode") }
+
+// TestAPanicWhileEncodingReachesTheCaller pins that Resolve doesn't recover the panic,
+// which sending the context would hit too.
+func TestAPanicWhileEncodingReachesTheCaller(t *testing.T) {
+	t.Parallel()
+
+	defer func() {
+		if recover() == nil {
+			t.Fatal("Resolve didn't panic")
+		}
+	}()
+
+	newAliases(t, documentModel).Resolve([]equivalentchecks.Check{
+		check("a", map[string]any{"x": panicsJSON{}}),
+		check("b", nil),
+	})
+}
+
+func TestAValueThatCantBeEncodedDoesNotStopOtherChecksMerging(t *testing.T) {
 	t.Parallel()
 
 	groups := newAliases(t, documentModel).Resolve([]equivalentchecks.Check{
@@ -321,6 +343,7 @@ func TestContextsAreComparedByTheirJSON(t *testing.T) {
 		{"int64 and uint8", int64(7), uint8(7), true},
 		{"float32 and float64", float32(1.5), 1.5, true},
 		{"json.Number and float64", json.Number("1.5"), 1.5, true},
+		{"json.Number too big for a double", json.Number("1e400"), json.Number("1e400"), true},
 		{"a struct and a map", struct{ X int }{1}, map[string]any{"X": 1}, true},
 		{"a struct and a pointer to it", struct{ X int }{1}, &struct{ X int }{1}, true},
 		{"time.Time and its text", at, "2026-01-01T00:00:00Z", true},

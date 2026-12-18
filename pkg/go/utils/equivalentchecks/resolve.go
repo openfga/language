@@ -131,7 +131,7 @@ func groupChecks(checks []Check, finals []checkFinal) []Group {
 
 		key := checkKey{finals[i].final, check.User, check.Object}
 		if checksPerKey[key] > 1 {
-			// A check whose values can't be compared is a group of its own.
+			// A check with a context json.Marshal can't encode is a group of its own.
 			if fullKey, ok := groupKeyOf(check, key); ok {
 				if index, found := groupIndex[fullKey]; found {
 					groups[index].Members = append(groups[index].Members, i)

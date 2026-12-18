@@ -153,11 +153,14 @@ try {
 
 Groups BatchCheck checks that are certain to get the same answer, for the SDKs' `mergeEquivalentChecks` option ([RFC](https://github.com/openfga/rfcs/blob/main/20261106-sdk-batch-check-merge-equivalent-checks.md)).
 
+`resolve` takes plain data, as `JSON.parse` produces it: check fields, context and contextual tuples made of plain objects and arrays, holding JSON values. A context holding anything else, such as a class instance, `Date`, `undefined` or `NaN`, isn't merged. If your checks may hold other values, copy them into that form once, for example with `JSON.parse(JSON.stringify(checks))`, and send that copy.
+
 ```typescript
 import { equivalentChecks } from "@openfga/syntax-transformer";
 
 ...
 
+// The authorization_model of a ReadAuthorizationModel response, not the response itself.
 const aliases = new equivalentChecks.Aliases(authorizationModel);
 
 // Send one check per group, built from checks[group.members[0]] with the group's relation and

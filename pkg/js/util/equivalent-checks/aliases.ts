@@ -18,8 +18,6 @@ const AS_IS: Plan = {};
  * Where every relation in an authorization model ends after following its aliases. Create it once
  * per model and keep it: {@link Aliases.resolve} only looks relations up.
  *
- * Rules: https://github.com/openfga/rfcs/blob/main/20261106-sdk-batch-check-merge-equivalent-checks.md#merge-rules
- *
  * @example
  * const aliases = new Aliases(model);
  * const groups = aliases.resolve(checks);
@@ -41,14 +39,13 @@ export class Aliases {
 
   /**
    * Groups checks that are certain to get the same answer. Send one check per group, then copy its
-   * answer to every member.
+   * answer to every member. Groups are in the order of their first check, and the same input
+   * always gives the same groups and IDs.
    *
-   * The result is deterministic: the same model and checks, in the same order, give the same
-   * groups and IDs. Groups are in the order of their first check. Resolve doesn't change the
-   * checks, and doesn't throw because of a context value it can't compare: that check is just not
-   * merged.
+   * Resolve doesn't change the checks, and doesn't throw because of a context or contextual tuple:
+   * a check whose values it can't compare just isn't merged.
    *
-   * @param checks - The checks passed to BatchCheck, with unique correlation IDs.
+   * @param checks - The checks passed to BatchCheck, as plain data, with unique correlation IDs.
    * @returns One group per check to send.
    */
   resolve(checks: readonly Check[]): Group[] {
@@ -83,9 +80,8 @@ export class Aliases {
       return AS_IS;
     }
 
-    // The server's answer can depend on which of repeated tuples it reads first.
-    // https://github.com/openfga/openfga/pull/3410 makes the server reject copies with different
-    // conditions, but servers without it still accept them.
+    // The server's answer can depend on which repeated tuple it reads first. Servers with
+    // https://github.com/openfga/openfga/pull/3410 reject repeats with different conditions.
     const tuples = keys.contextualTuples(check);
     if (tuples.asIs) {
       return AS_IS;
@@ -120,10 +116,8 @@ export class Aliases {
       return undefined;
     }
 
-    // The legacy Check algorithm says a userset always has its own relation on its own object, at
-    // every step of a chain, so a merged check could get a different answer. The weighted graph
-    // algorithm drops this rule, so this check can go once supported servers no longer use the
-    // legacy one:
+    // The legacy Check algorithm can answer a merged check differently for a userset on its own
+    // object. This can go once servers use only the weighted graph algorithm, see
     // https://openfga.dev/blog/weighted-graph-upcoming-changes#5-self-referential-usersets
     if (
       userRelation !== undefined &&

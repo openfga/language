@@ -33,6 +33,8 @@ make audit-go       # Check vulnerabilities with govulncheck
 cd pkg/go && go test ./transformer/... -run TestDslToJson -v
 ```
 
+`pkg/go/utils/equivalentchecks/` is a Go module of its own with no requirements; the targets above test, lint and audit it too. Use only the standard library there, in tests too.
+
 ### JavaScript Package (`pkg/js/`)
 
 ```bash
@@ -63,6 +65,7 @@ cd pkg/java && ./gradlew test --tests "dev.openfga.language.DslToJsonShould"
 │   │   ├── gen/                         # Generated ANTLR parser
 │   │   ├── transformer/                 # DSL↔JSON transformation
 │   │   ├── graph/                       # Graph-based utilities (Go only)
+│   │   ├── utils/equivalentchecks/      # Groups equivalent BatchCheck checks for the SDKs (own module)
 │   │   └── validation/                  # Validation rules
 │   ├── js/                              # TypeScript implementation
 │   │   ├── gen/                         # Generated ANTLR parser

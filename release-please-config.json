@@ -25,7 +25,8 @@
     "pkg/go": {
       "release-type": "go",
       "component": "pkg/go",
-      "package-name": "pkg/go"
+      "package-name": "pkg/go",
+      "exclude-paths": ["pkg/go/utils/equivalentchecks"]
     },
     "pkg/js": {
       "release-type": "node",

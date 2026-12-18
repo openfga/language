@@ -34,8 +34,13 @@ build:
 clean: ## Clean project files
 	go clean
 
+# utils/equivalentchecks is a module of its own, so ./... skips it: test, lint and audit also run there.
 test: ## Run Go tests
 	go test ./... -count=1 -race
+	cd utils/equivalentchecks && go test ./... -count=1 -race
+	@# SDKs import utils/equivalentchecks, so it must have no requirements.
+	@cd utils/equivalentchecks && test "$$(GOWORK=off go list -m all | wc -l)" -eq 1 || \
+		(echo "utils/equivalentchecks must have no requirements:"; GOWORK=off go list -m all; exit 1)
 
 generate-equivalent-checks-json: ## Regenerate tests/data/equivalent-checks-cases.json from the YAML
 	go test ./transformer -run '^TestEquivalentChecksCases$$' -count=1 -update
@@ -43,10 +48,12 @@ generate-equivalent-checks-json: ## Regenerate tests/data/equivalent-checks-case
 lint: $(GO_BIN)/golangci-lint ## Lint Go source files
 	@echo "==> Linting Go source files"
 	@golangci-lint run -v --fix -c .golangci.yaml ./...
+	@cd utils/equivalentchecks && golangci-lint run -v --fix -c ../../.golangci.yaml ./...
 
 audit: $(GO_BIN)/govulncheck ## Audit Go source files
 	@echo "==> Checking Go source files for vulnerabilities"
 	govulncheck ./...
+	cd utils/equivalentchecks && govulncheck ./...
 
 format: $(GO_BIN)/gofumpt ## Format Go source files
 	@echo "==> Formatting project files"

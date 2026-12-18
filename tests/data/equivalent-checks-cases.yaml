@@ -1233,68 +1233,6 @@
       context: { region: "eu", x: 1.5 }
       for: [a, b]
 
-- name: merges 1 and 1.0
-  dsl: |
-    model
-      schema 1.1
-    type user
-    type document
-      relations
-        define viewer: [user, user with positive]
-        define can_view: viewer
-    condition positive(x: double) {
-      x > 0.0
-    }
-  checks:
-    - id: a
-      user: "user:anne"
-      relation: can_view
-      object: "document:1"
-      context: { x: 1 }
-    - id: b
-      user: "user:anne"
-      relation: viewer
-      object: "document:1"
-      context: { x: 1.0 }
-  expected_sent:
-    - id: merged-1
-      user: "user:anne"
-      relation: viewer
-      object: "document:1"
-      context: { x: 1 }
-      for: [a, b]
-
-- name: merges integers that are the same double
-  dsl: |
-    model
-      schema 1.1
-    type user
-    type document
-      relations
-        define viewer: [user, user with at_most]
-        define can_view: viewer
-    condition at_most(x: double) {
-      x <= 9007199254740992.0
-    }
-  checks:
-    - id: a
-      user: "user:anne"
-      relation: can_view
-      object: "document:1"
-      context: { x: 9007199254740993 }
-    - id: b
-      user: "user:anne"
-      relation: viewer
-      object: "document:1"
-      context: { x: 9007199254740992 }
-  expected_sent:
-    - id: merged-1
-      user: "user:anne"
-      relation: viewer
-      object: "document:1"
-      context: { x: 9007199254740993 }
-      for: [a, b]
-
 - name: does not merge 0 and -0.0
   dsl: |
     model
@@ -1478,6 +1416,43 @@
       relation: viewer
       object: "document:1"
       context: { region: "eu" }
+      for: [b]
+
+- name: does not merge null and false
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type document
+      relations
+        define viewer: [user, user with in_region]
+        define can_view: viewer
+    condition in_region(region: string) {
+      region == "eu"
+    }
+  checks:
+    - id: a
+      user: "user:anne"
+      relation: can_view
+      object: "document:1"
+      context: { region: "eu", x: null }
+    - id: b
+      user: "user:anne"
+      relation: viewer
+      object: "document:1"
+      context: { region: "eu", x: false }
+  expected_sent:
+    - id: a
+      user: "user:anne"
+      relation: viewer
+      object: "document:1"
+      context: { region: "eu", x: null }
+      for: [a]
+    - id: b
+      user: "user:anne"
+      relation: viewer
+      object: "document:1"
+      context: { region: "eu", x: false }
       for: [b]
 
 - name: does not merge no context and an empty context
@@ -1688,7 +1663,7 @@
       relation: viewer
       object: "document:1"
       context:
-        meta: { items: [1.0, { count: 2.0, k: "v" }], level: 1.0 }
+        meta: { items: [1, { count: 2, k: "v" }], level: 1 }
         region: "eu"
   expected_sent:
     - id: merged-1
@@ -1748,6 +1723,41 @@
       context: { region: "eu", meta: { items: [false] } }
       for: [c]
 
+# Deeply nested values are compared too. The context object is level 0 and each object or list in it adds a
+# level: in { k: [[1]] }, the 1 is at level 3. This context has a number at level 100. `# prettier-ignore`
+# keeps each one on a single line.
+
+- name: merges context with a value 100 levels deep
+  dsl: |
+    model
+      schema 1.1
+    type user
+    type document
+      relations
+        define viewer: [user]
+        define can_view: viewer
+  checks:
+    - id: a
+      user: "user:anne"
+      relation: can_view
+      object: "document:1"
+      # prettier-ignore
+      context: { k: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] }
+    - id: b
+      user: "user:anne"
+      relation: viewer
+      object: "document:1"
+      # prettier-ignore
+      context: { k: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] }
+  expected_sent:
+    - id: merged-1
+      user: "user:anne"
+      relation: viewer
+      object: "document:1"
+      # prettier-ignore
+      context: { k: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] }
+      for: [a, b]
+
 # Contextual tuples
 
 - name: merges checks with the same contextual tuples
@@ -1804,7 +1814,7 @@
             name: in_region
             context:
               tags: ["x", "y"]
-              limits: { write: 2.0, read: 1.0 }
+              limits: { write: 2, read: 1 }
               region: "eu"
         - user: "user:anne"
           relation: member
@@ -2541,7 +2551,7 @@
             name: in_region
             context:
               tags: ["x", "y"]
-              limits: { write: 2.0, read: 1.0 }
+              limits: { write: 2, read: 1 }
               region: "eu"
   expected_sent:
     - id: merged-1

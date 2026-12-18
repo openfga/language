@@ -45,7 +45,8 @@ export class Aliases {
    * Resolve doesn't change the checks, and doesn't throw because of a context or contextual tuple:
    * a check whose values it can't compare just isn't merged.
    *
-   * @param checks - The checks passed to BatchCheck, as plain data, with unique correlation IDs.
+   * @param checks - The checks passed to BatchCheck, shaped like JSON.parse output (see index.ts),
+   *   with unique correlation IDs.
    * @returns One group per check to send.
    */
   resolve(checks: readonly Check[]): Group[] {

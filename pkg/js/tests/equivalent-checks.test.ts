@@ -414,7 +414,8 @@ describe("Aliases.resolve", () => {
   });
 
   describe("getters", () => {
-    // Getters, own or inherited, are read like any property, as JSON.stringify reads them.
+    // Getters, own or inherited, are read like any property, since the SDK reads a check's fields
+    // before copying them.
     it("does not merge class instances whose context getters return different contexts", () => {
       class EuCheck {
         correlationId = "a";

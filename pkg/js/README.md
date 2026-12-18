@@ -153,7 +153,7 @@ try {
 
 Groups BatchCheck checks that are certain to get the same answer, for the SDKs' `mergeEquivalentChecks` option ([RFC](https://github.com/openfga/rfcs/blob/main/20261106-sdk-batch-check-merge-equivalent-checks.md)).
 
-`resolve` takes plain data, as `JSON.parse` produces it: check fields, context and contextual tuples made of plain objects and arrays, holding JSON values. A context holding anything else, such as a class instance, `Date`, `undefined` or `NaN`, isn't merged. If your checks may hold other values, copy them into that form once, for example with `JSON.parse(JSON.stringify(checks))`, and send that copy.
+`resolve` assumes checks shaped like `JSON.parse` output, and only catches common mistakes in a context, such as a class instance, `Date`, `undefined` or `NaN`, whose check then isn't merged. Unless your checks already are `JSON.parse` output, pass a `JSON.parse(JSON.stringify(checks))` copy and send that copy, as openfga/js-sdk does.
 
 ```typescript
 import { equivalentChecks } from "@openfga/syntax-transformer";

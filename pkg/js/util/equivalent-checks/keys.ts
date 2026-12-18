@@ -123,7 +123,7 @@ export class Keys {
       // Sorted, so order doesn't matter but repeats would.
       return fields + context.token + (tuples === undefined ? ABSENT : `[${keys.sort().join("")}]`);
     } catch {
-      // Not plain data, a cycle, nesting too deep for the stack, or a getter or proxy that threw.
+      // A value that isn't JSON, a cycle, nesting too deep for the stack, or a getter or proxy that threw.
       return undefined;
     }
   }
@@ -188,7 +188,8 @@ export function stringsKey(...texts: string[]): string {
 
 /**
  * Appends a key of the value: equal only for values the server sees as equal, with object keys
- * sorted. Throws for anything but plain data.
+ * sorted. Throws for common values that aren't JSON, such as a class instance, Date, undefined or
+ * NaN, and once the key passes MAX_KEY_LENGTH.
  */
 export function appendValue(key: string, value: unknown): string {
   // Checked before each value, so a value reused many times stops early.

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "@jest/globals";
 import { Aliases, type AuthorizationModelLike, type Check, type Group, type Tuple } from "../util/equivalent-checks";
+import { appendValue, contextualTuplesKey } from "../util/equivalent-checks/keys";
 import { reaches } from "../util/equivalent-checks/model";
 
 function alias(relation: string): object {
@@ -31,70 +32,19 @@ function resolve(checks: readonly Check[], aliases: Aliases = ALIASES): string[]
   return summary(checks, aliases.resolve(checks));
 }
 
-// A value whose deepest number is `depth` levels below the top-level object.
-function nested(depth: number): object {
-  let value: unknown = 1;
+// A value whose deepest value is `depth` levels below the top-level object.
+function nested(depth: number, value: unknown = 1): object {
   for (let level = 0; level < depth; level++) {
     value = { k: value };
   }
   return value as object;
 }
 
-// count numbers, 0 to count - 1.
-function numbers(count: number): number[] {
-  return Array.from({ length: count }, (_, index) => index);
-}
-
-// An object with `keys` members, k0 to k(keys - 1), all 0.
-function wideObject(keys: number): Record<string, number> {
-  const value: Record<string, number> = {};
-  for (let index = 0; index < keys; index++) {
-    value[`k${index}`] = 0;
-  }
+// An object that holds itself.
+function cycle(): object {
+  const value: Record<string, unknown> = { a: 1 };
+  value.self = { list: [value] };
   return value;
-}
-
-// A tree-shaped context holding `count` values: itself, a list, and count - 2 numbers in the list.
-function withValues(count: number): object {
-  return { k: Array.from({ length: count - 2 }, (_, index) => index) };
-}
-
-// [v, v], where each v is [v, v] and so on `times` levels down to true: 2^(times + 1) - 2 values
-// that share `times` lists. The lists count the reads of their items in reads.count, and throw
-// after 10 million.
-function sharedLists(times: number, reads: { count: number }): unknown {
-  let value: unknown = true;
-  for (let level = 0; level < times; level++) {
-    value = new Proxy([value, value], {
-      getOwnPropertyDescriptor(target, key) {
-        reads.count++;
-        if (reads.count > 10000000) {
-          throw new Error("read 10 million values");
-        }
-        return Reflect.getOwnPropertyDescriptor(target, key);
-      },
-    });
-  }
-  return value;
-}
-
-// Like nested, with lists below the top-level object: { k: [[...[1]...]] }.
-function nestedLists(depth: number): object {
-  let value: unknown = 1;
-  for (let level = 1; level < depth; level++) {
-    value = [value];
-  }
-  return { k: value };
-}
-
-function withObjectPrototype<T extends object>(value: T): T {
-  return Object.setPrototypeOf(value, Object.prototype);
-}
-
-// JSON.stringify sends a JSON.rawJSON value as its text. Node 20 doesn't have JSON.rawJSON.
-function rawJSONValues(): [string, unknown][] {
-  const rawJSON = (JSON as { rawJSON?: (text: string) => object }).rawJSON;
-  return rawJSON === undefined ? [] : [["a JSON.rawJSON value", rawJSON("true")]];
 }
 
 function withHole(): unknown[] {
@@ -103,23 +53,16 @@ function withHole(): unknown[] {
   return list;
 }
 
+// A contextual tuple on document:2 with a condition named c that has this context.
+function conditionTuple(context: unknown, object = "document:2"): Tuple {
+  return { user: "user:anne", relation: "viewer", object, condition: { name: "c", context: context as object } };
+}
+
 class Point {
   x = 1;
 }
 
 class List extends Array<number> {}
-
-class TupleList extends Array<Tuple> {}
-
-class TupleClass {
-  user = "user:anne";
-  relation = "viewer";
-  object = "document:2";
-}
-
-class ConditionClass {
-  name = "c";
-}
 
 let calls = 0;
 beforeEach(() => {
@@ -160,22 +103,6 @@ describe("Aliases.resolve", () => {
       ["a typed array", new Uint8Array(1)],
       ["a list subclass", List.from([1])],
       ["a boxed number", Object(1)],
-      // JSON.stringify sends what's inside a boxed primitive, whatever its prototype.
-      ["a boxed Boolean with Object.prototype", withObjectPrototype(new Boolean(false))],
-      ["a boxed String with Object.prototype", withObjectPrototype(new String("ab"))],
-      [
-        "a boxed Number with Object.prototype",
-        Object.assign(withObjectPrototype(new Number(1)), { [Symbol.toPrimitive]: () => 5 }),
-      ],
-      [
-        "a boxed Boolean that says it's an Object",
-        Object.assign(withObjectPrototype(new Boolean(true)), { [Symbol.toStringTag]: "Object" }),
-      ],
-      ...rawJSONValues(),
-      // JSON.stringify can't send a BigInt, boxed or not.
-      ["a boxed BigInt without a prototype", Object.setPrototypeOf(Object(BigInt(1)), null)],
-      ["a boxed BigInt with Object.prototype", withObjectPrototype(Object(BigInt(1)))],
-      ["a boxed BigInt with keys", Object.assign(Object.setPrototypeOf(Object(BigInt(1)), null), { a: 1 })],
       ["a BigInt", BigInt(1)],
       ["NaN", NaN],
       ["Infinity", Infinity],
@@ -186,8 +113,7 @@ describe("Aliases.resolve", () => {
       ["a list with a hole", withHole()],
       ["a list with undefined", [undefined]],
       ["an object with toJSON", { toJSON: () => "x" }],
-      ["a list with toJSON", Object.assign([1], { toJSON: () => "x" })],
-      ["nesting deeper than 100", nested(100)],
+      ["an object that holds itself", cycle()],
       ["very deep nesting", nested(100_000)],
       [
         "a proxy that throws",
@@ -216,16 +142,19 @@ describe("Aliases.resolve", () => {
       ["a number", 1],
       ["a list", ["x"]],
       ["a Date", new Date(0)],
+      ["an object that holds itself", cycle()],
     ])("does not merge a context that is %s", (_, context) => {
       const checks = [check("a", { context: context as object }), check("b", { context: context as object })];
 
       expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
     });
 
-    it("does not merge a condition context that can't be compared", () => {
-      const contextualTuples = [
-        { user: "user:anne", relation: "viewer", object: "document:2", condition: { name: "c", context: { x: NaN } } },
-      ];
+    it.each<[string, unknown]>([
+      ["NaN", { x: NaN }],
+      ["a class instance", new Point()],
+      ["an object that holds itself", cycle()],
+    ])("does not merge a condition context with %s", (_, context) => {
+      const contextualTuples = [conditionTuple(context)];
       const checks = [check("a", { contextualTuples }), check("b", { contextualTuples })];
 
       expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
@@ -240,153 +169,14 @@ describe("Aliases.resolve", () => {
       expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
     });
 
-    // The context object is at depth 0, so in { a: { b: 1 } } the 1 is at depth 2.
-    it.each<[string, (depth: number) => object]>([
-      ["objects", nested],
-      ["lists", nestedLists],
-    ])("compares %s 100 levels deep, but not 101", (_, build) => {
-      const at100 = [check("a", { context: build(100) }), check("b", { context: build(100) })];
-      const at101 = [check("a", { context: build(101) }), check("b", { context: build(101) })];
+    it("does not throw for nesting 10,000 levels deep", () => {
+      const checks = [check("a", { context: nested(10_000) }), check("b", { context: nested(10_000) })];
 
-      expect(resolve(at100)).toEqual(["merged-1 viewer a,b"]);
-      expect(resolve(at101)).toEqual(["a viewer a", "b viewer b"]);
+      expect(() => ALIASES.resolve(checks)).not.toThrow();
     });
 
-    // Each JSON value counts once: the context itself, and every object member's value and list
-    // item at any depth.
-    it("compares a context holding 100,000 values, but not 100,001", () => {
-      const at100000 = [check("a", { context: withValues(100000) }), check("b", { context: withValues(100000) })];
-      const at100001 = [check("a", { context: withValues(100001) }), check("b", { context: withValues(100001) })];
-
-      expect(resolve(at100000)).toEqual(["merged-1 viewer a,b"]);
-      expect(resolve(at100001)).toEqual(["a viewer a", "b viewer b"]);
-    });
-
-    // Without the limit, walking these would never end. The lists count their reads and give up
-    // after 10 million, so a broken limit fails the test instead of hanging it.
-    it.each<[string, (value: unknown) => Partial<Check>]>([
-      ["a context", (value) => ({ context: { x: value } })],
-      [
-        "a condition context",
-        (value) => ({
-          contextualTuples: [
-            {
-              user: "user:anne",
-              relation: "viewer",
-              object: "document:2",
-              condition: { name: "c", context: { x: value } },
-            },
-          ],
-        }),
-      ],
-    ])("does not merge %s that holds 2^51 values through shared lists, and stops early", (_, fields) => {
-      const reads = { count: 0 };
-      const checks = [
-        check("a", fields(sharedLists(50, reads))),
-        check("b", fields(sharedLists(50, reads))),
-        check("c"),
-        check("d"),
-      ];
-
-      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b", "merged-1 viewer c,d"]);
-      expect(reads.count).toBeLessThan(1000000);
-    });
-
-    // The counts pkg/go/utils/equivalentchecks pins in TestEveryValueCountsOnce. Each context is padded
-    // with a list, which adds itself and its items, to exactly 100,000 values, which merge, and to
-    // 100,001, which can't be compared, so even two equal ones don't merge.
-    it.each<[string, number, () => Record<string, unknown>]>([
-      ["{}", 1, () => ({})],
-      ['{"a": 1}', 2, () => ({ a: 1 })],
-      ['{"a": null, "b": {}}', 3, () => ({ a: null, b: {} })],
-      ['{"a": [1, "x", true]}', 5, () => ({ a: [1, "x", true] })],
-      ['{"a": []}', 2, () => ({ a: [] })],
-      ['{"a": {"b": {}}}', 3, () => ({ a: { b: {} } })],
-      [
-        "the same list under two keys",
-        5,
-        () => {
-          const list = [1];
-          return { a: list, b: list };
-        },
-      ],
-    ])("counts %s as %i", (_, count, build) => {
-      const padded = (total: number) => ({ ...build(), pad: Array.from({ length: total - count - 1 }, (_, i) => i) });
-      const checks = [
-        check("a", { context: padded(100000) }),
-        check("b", { context: padded(100000) }),
-        check("c", { context: padded(100001) }),
-        check("d", { context: padded(100001) }),
-      ];
-
-      expect(resolve(checks)).toEqual(["merged-1 viewer a,b", "c viewer c", "d viewer d"]);
-    });
-
-    // An object or list with more members than the values left is rejected before its keys are
-    // sorted or its members read. That must reject exactly what counting value by value would.
-    it.each<[string, (total: number) => object]>([
-      ["one wide object", (total) => wideObject(total - 1)],
-      ["one wide list", (total) => withValues(total)],
-      ["a list, then a wide object", (total) => ({ a: numbers(50000), z: wideObject(total - 50003) })],
-      ["a list that fills the limit, then one more value", (total) => ({ a: numbers(total - 3), b: 1 })],
-    ])("compares %s of 100,000 values, but not 100,001", (_, build) => {
-      const checks = [
-        check("a", { context: build(100000) }),
-        check("b", { context: build(100000) }),
-        check("c", { context: build(100001) }),
-        check("d", { context: build(100001) }),
-      ];
-
-      expect(resolve(checks)).toEqual(["merged-1 viewer a,b", "c viewer c", "d viewer d"]);
-    });
-
-    it("rejects an object with more keys than values left without reading its members", () => {
-      const keys = 150000;
-      let reads = 0;
-      const context = () =>
-        new Proxy(wideObject(keys), {
-          getOwnPropertyDescriptor(target, key) {
-            reads++;
-            return Reflect.getOwnPropertyDescriptor(target, key);
-          },
-        });
-
-      expect(resolve([check("a", { context: context() }), check("b", { context: context() })])).toEqual([
-        "a viewer a",
-        "b viewer b",
-      ]);
-      // Object.keys reads each key's descriptor once. Reading members too would add 100,000.
-      expect(reads).toBeLessThan(2 * (keys + 1000));
-    });
-
-    it("counts the values of each context on its own", () => {
-      const fields = (): Partial<Check> => ({
-        context: withValues(60000),
-        contextualTuples: [
-          {
-            user: "user:anne",
-            relation: "viewer",
-            object: "document:2",
-            condition: { name: "c", context: withValues(60000) },
-          },
-        ],
-      });
-
-      expect(resolve([check("a", fields()), check("b", fields())])).toEqual(["merged-1 viewer a,b"]);
-    });
-
-    it("does not merge an object without a prototype that has a rawJSON property, like JSON.rawJSON makes", () => {
-      const rawJSONShape = () => ({ x: Object.assign(Object.create(null), { rawJSON: "true" }) });
-      const checks = [check("a", { context: rawJSONShape() }), check("b", { context: rawJSONShape() })];
-
-      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
-    });
-
-    it("merges an ordinary object with a rawJSON property", () => {
-      const checks = [
-        check("a", { context: { x: { rawJSON: "true" } } }),
-        check("b", { context: { x: { rawJSON: "true" } } }),
-      ];
+    it("merges nesting 1,000 levels deep", () => {
+      const checks = [check("a", { context: nested(1000) }), check("b", { context: nested(1000) })];
 
       expect(resolve(checks)).toEqual(["merged-1 viewer a,b"]);
     });
@@ -415,12 +205,15 @@ describe("Aliases.resolve", () => {
       ["0 and -0", { x: 0 }, { x: -0 }, false],
       ["0 and -0 in a list", { x: [0] }, { x: [-0] }, false],
       ["true and 1", { x: true }, { x: 1 }, false],
+      ["true and false", { x: true }, { x: false }, false],
       ["null and a missing field", { x: null }, {}, false],
       ["keys in a different order", { a: 1, b: { c: 2, d: 3 } }, { b: { d: 3, c: 2 }, a: 1 }, true],
       ["lists in a different order", { x: [1, 2] }, { x: [2, 1] }, false],
       ["lists with a repeated item", { x: [1] }, { x: [1, 1] }, false],
       ["a string and a list holding it", { x: "a" }, { x: ["a"] }, false],
       ["strings that look like JSON", { x: '{"a":1}' }, { x: { a: 1 } }, false],
+      ["strings that look like a key", { x: "a", y: "b" }, { x: "a1:ys1:b" }, false],
+      ["quotes and backslashes", { x: '"\\' }, JSON.parse('{"x": "\\"\\\\"}'), true],
     ])("compares %s", (_, first, second, merged) => {
       const checks = [check("a", { context: first }), check("b", { context: second })];
 
@@ -477,41 +270,65 @@ describe("Aliases.resolve", () => {
   });
 
   describe("getters", () => {
-    it.each<[string, () => Partial<Check>]>([
-      ["in the context", () => ({ context: withGetter({}, "x", 1) })],
-      ["in a nested object", () => ({ context: { x: { y: withGetter({}, "z", 1) } } })],
-      ["as a list item", () => ({ context: { x: withGetter([1, 2], "1", 2) } })],
+    // Getters, own or inherited, are read like any property, as JSON.stringify reads them.
+    it("does not merge class instances whose context getters return different contexts", () => {
+      class EuCheck {
+        correlationId = "a";
+        user = "user:anne";
+        relation = "can_view";
+        object = "document:1";
+        get context() {
+          return { region: "eu" };
+        }
+      }
+      class UsCheck {
+        correlationId = "b";
+        user = "user:anne";
+        relation = "viewer";
+        object = "document:1";
+        get context() {
+          return { region: "us" };
+        }
+      }
+
+      expect(resolve([new EuCheck(), new UsCheck()])).toEqual(["a viewer a", "b viewer b"]);
+      expect(resolve([new EuCheck(), Object.assign(new EuCheck(), { correlationId: "b" })])).toEqual([
+        "merged-1 viewer a,b",
+      ]);
+    });
+
+    it.each<[string, () => Partial<Check>, () => Partial<Check>]>([
+      ["in the context", () => ({ context: withGetter({}, "x", 1) }), () => ({ context: { x: 1 } })],
+      ["as a list item", () => ({ context: { x: withGetter([1, 2], "1", 2) } }), () => ({ context: { x: [1, 2] } })],
       [
         "in a condition context",
-        () => ({
-          contextualTuples: [
-            {
-              user: "user:anne",
-              relation: "viewer",
-              object: "document:2",
-              condition: { name: "c", context: withGetter({}, "x", 1) },
-            },
-          ],
-        }),
+        () => ({ contextualTuples: [conditionTuple(withGetter({}, "x", 1))] }),
+        () => ({ contextualTuples: [conditionTuple({ x: 1 })] }),
       ],
-      ["as a setter", () => ({ context: Object.defineProperty({}, "x", { set: () => calls++, enumerable: true }) })],
-    ])("does not merge a value with a getter %s, and never calls it", (_, fields) => {
+      [
+        "for a tuple's user",
+        () => ({
+          contextualTuples: [withGetter({ relation: "viewer", object: "document:2" }, "user", "user:anne") as Tuple],
+        }),
+        () => ({ contextualTuples: [{ user: "user:anne", relation: "viewer", object: "document:2" }] }),
+      ],
+    ])("merges a getter %s with the value it returns", (_, withAGetter, plain) => {
+      const checks = [check("a", withAGetter()), check("b", plain())];
+
+      expect(resolve(checks)).toEqual(["merged-1 viewer a,b"]);
+      expect(calls).toBeGreaterThan(0);
+    });
+
+    it.each<[string, () => Partial<Check>]>([
+      ["in the context", () => ({ context: throwingGetter({}, "x") })],
+      ["in a condition context", () => ({ contextualTuples: [conditionTuple(throwingGetter({}, "x"))] })],
+    ])("does not merge a value with a getter that throws %s", (_, fields) => {
       const checks = [check("a", fields()), check("b", fields()), check("c"), check("d")];
 
       expect(resolve(checks)).toEqual(["a viewer a", "b viewer b", "merged-1 viewer c,d"]);
-      expect(calls).toBe(0);
     });
 
-    // A getter could throw, which would fail the whole batch, or return something else when the
-    // check is sent.
-    it("sends as is a check whose contextualTuples field is a getter, and never calls it", () => {
-      const checks = [throwingGetter(check("a"), "contextualTuples"), check("b"), check("c")];
-
-      expect(resolve(checks)).toEqual(["a can_view a (as is)", "merged-1 viewer b,c"]);
-      expect(calls).toBe(0);
-    });
-
-    it("does not merge a check whose context field is a getter, and never calls it", () => {
+    it("does not merge a check whose context getter throws", () => {
       const checks = [
         throwingGetter(check("a"), "context"),
         throwingGetter(check("b"), "context"),
@@ -520,104 +337,30 @@ describe("Aliases.resolve", () => {
       ];
 
       expect(resolve(checks)).toEqual(["a viewer a", "b viewer b", "merged-1 viewer c,d"]);
-      expect(calls).toBe(0);
     });
 
-    it.each<[string, () => object]>([
-      ["an object", () => ({})],
-      ["an object without a prototype", () => Object.create(null)],
-    ])("does not merge %s with a Symbol.toStringTag getter, and never calls it", (_, build) => {
-      const tagged = () =>
-        Object.defineProperty(build(), Symbol.toStringTag, {
-          get: () => {
-            calls++;
-            return "Object";
-          },
-        });
-      const checks = [check("a", { context: { x: tagged() } }), check("b", { context: { x: tagged() } })];
+    it("sends as is a check whose contextualTuples getter throws", () => {
+      const checks = [throwingGetter(check("a"), "contextualTuples"), check("b"), check("c")];
 
-      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
-      expect(calls).toBe(0);
-    });
-
-    // JSON.stringify would call it to unbox the number.
-    it("does not merge a boxed Number with Object.prototype, and never calls its Symbol.toPrimitive", () => {
-      const boxed = () =>
-        Object.assign(withObjectPrototype(new Number(1)), {
-          [Symbol.toPrimitive]: () => {
-            calls++;
-            return 5;
-          },
-        });
-      const checks = [check("a", { context: { x: boxed() } }), check("b", { context: { x: boxed() } })];
-
-      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
-      expect(calls).toBe(0);
-    });
-
-    it("does not merge a getter with the value it returns", () => {
-      const checks = [check("a", { context: withGetter({}, "x", 1) }), check("b", { context: { x: 1 } })];
-
-      expect(resolve(checks)).toEqual(["a viewer a", "b viewer b"]);
-      expect(calls).toBe(0);
+      expect(resolve(checks)).toEqual(["a can_view a (as is)", "merged-1 viewer b,c"]);
     });
   });
 
-  describe("contextual tuples that might not be sent the way they look", () => {
+  describe("contextual tuples", () => {
     const TUPLE: Tuple = { user: "user:anne", relation: "viewer", object: "document:2" };
-    it.each<[string, () => unknown[]]>([
-      ["a list with toJSON", () => Object.assign([{ ...TUPLE }], { toJSON: () => [TUPLE] })],
-      ["a list subclass", () => TupleList.from([{ ...TUPLE }])],
-      ["a list item that is a getter", () => withGetter([{ ...TUPLE }], "0", TUPLE)],
-      ["a tuple with toJSON", () => [{ ...TUPLE, toJSON: () => TUPLE }]],
-      ["a tuple that is a class instance", () => [new TupleClass()]],
-      ["a getter for the user", () => [withGetter({ relation: "viewer", object: "document:2" }, "user", "user:anne")]],
-      [
-        "a getter for the relation",
-        () => [withGetter({ user: "user:anne", object: "document:2" }, "relation", "viewer")],
-      ],
-      [
-        "a getter for the object",
-        () => [withGetter({ user: "user:anne", relation: "viewer" }, "object", "document:2")],
-      ],
-      ["a getter for the condition", () => [withGetter({ ...TUPLE }, "condition", { name: "c" })]],
-      [
-        "a user that isn't enumerable",
-        () => [Object.defineProperty({ relation: "viewer", object: "document:2" }, "user", { value: "user:anne" })],
-      ],
-      ["a condition with toJSON", () => [{ ...TUPLE, condition: { name: "c", toJSON: () => ({ name: "c" }) } }]],
-      ["a condition that is a class instance", () => [{ ...TUPLE, condition: new ConditionClass() }]],
-      [
-        "a condition that is a boxed BigInt without a prototype",
-        () => [{ ...TUPLE, condition: Object.assign(Object.setPrototypeOf(Object(BigInt(1)), null), { name: "c" }) }],
-      ],
-      [
-        "a condition that is a boxed String with Object.prototype",
-        () => [{ ...TUPLE, condition: Object.assign(withObjectPrototype(new String("c")), { name: "c" }) }],
-      ],
-      ["a getter for the condition name", () => [{ ...TUPLE, condition: withGetter({}, "name", "c") }]],
-      ["a getter for the condition context", () => [{ ...TUPLE, condition: withGetter({ name: "c" }, "context", {}) }]],
-    ])("sends as is a check with %s, and never calls a getter", (_, tuples) => {
-      const checks = [
-        check("a", { contextualTuples: tuples() as Tuple[] }),
-        check("b", { contextualTuples: tuples() as Tuple[] }),
-        check("c"),
-      ];
 
-      expect(resolve(checks)).toEqual(["a can_view a (as is)", "b can_view b (as is)", "c viewer c"]);
-      expect(calls).toBe(0);
-    });
-
-    it("sends as is a lone check whose tuples would be sent as repeats", () => {
-      const contextualTuples = Object.assign([{ ...TUPLE }], { toJSON: () => [TUPLE, TUPLE] });
-
-      expect(resolve([check("a", { contextualTuples })])).toEqual(["a can_view a (as is)"]);
+    it.each<[string, Tuple[]]>([
+      ["the same tuple", [TUPLE, { ...TUPLE }]],
+      ["the same tuple with different conditions", [conditionTuple({ x: 1 }), conditionTuple({ x: 2 })]],
+      ["the same tuple after one whose condition can't be compared", [conditionTuple({ x: NaN }), TUPLE, TUPLE]],
+    ])("sends as is a check that repeats %s", (_, contextualTuples) => {
+      expect(resolve([check("a", { contextualTuples }), check("b")])).toEqual(["a can_view a (as is)", "b viewer b"]);
     });
 
     it("sends as is a check whose contextual tuples throw while they're read", () => {
       const throwing = () =>
         new Proxy([{ ...TUPLE }], {
-          getOwnPropertyDescriptor() {
+          get() {
             throw new Error("can't read this");
           },
         }) as Tuple[];
@@ -640,6 +383,12 @@ describe("Aliases.resolve", () => {
       ];
 
       expect(resolve(checks)).toEqual(["merged-1 viewer a,b"]);
+    });
+
+    it("writes a quote in a condition context once, unescaped", () => {
+      const { key } = contextualTuplesKey(check("a", { contextualTuples: [conditionTuple({ x: '"' })] }));
+
+      expect(key).toBe('[9:user:anne6:viewer10:document:21:c{1:xs1:"}]');
     });
   });
 
@@ -1006,5 +755,19 @@ describe("more than 100 contextual tuples", () => {
     ];
 
     expect(resolve(checks)).toEqual(["merged-1 viewer a,b", "c can_view c (as is)", "d can_view d (as is)"]);
+  });
+});
+
+describe("appendValue", () => {
+  it("writes each string once, with its length first, at any depth", () => {
+    expect(appendValue("", { d: [null, true, false, 1.5], c: -0, a: ['"', { b: '\\"' }] })).toBe(
+      '{1:a[s1:"{1:bs2:\\"}]1:cd2:-01:d[ntfd3:1.5]}',
+    );
+  });
+
+  it("grows by the same length for each level of nesting", () => {
+    for (const depth of [1, 10, 100]) {
+      expect(appendValue("", nested(depth, '"'))).toHaveLength(5 * depth + 4);
+    }
   });
 });

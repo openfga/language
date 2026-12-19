@@ -396,7 +396,8 @@ function validateUserField(model: AuthorizationModel, types: string[], userField
 
   // Valdidate check user
   if (userField.includes("#")) {
-    const [type, relation] = userField.split("#");
+    const type = foundType;
+    const relation = userField.split("#")[1];
 
     const userRelations = model.type_definitions
       .filter((typeDef) => typeDef.type === type)
@@ -408,7 +409,7 @@ function validateUserField(model: AuthorizationModel, types: string[], userField
         return relationArray;
       });
 
-    if (!userRelations.includes(userField)) {
+    if (!userRelations.includes(type + "#" + relation)) {
       errors.push(
         nonMatchingRelationType(
           relation,
@@ -478,6 +479,10 @@ function validateCheck(
   const types = model.type_definitions.map((d) => d.type);
 
   for (const { value: checkUser, path } of checkFieldEntries(checkTest.user, checkTest.users, "user", "users")) {
+    // The schema reports a malformed user; parsing it here would throw
+    if (!Validator.user(checkUser)) {
+      continue;
+    }
     const errors = validateUserField(model, types, checkUser, instancePath + path);
     if (!errors.length) {
       if (!tuples.map((tuple) => tuple.user).filter((user) => user === checkUser).length) {
@@ -497,6 +502,10 @@ function validateCheck(
     "object",
     "objects",
   )) {
+    // The schema reports a malformed object
+    if (!Validator.object(checkObject)) {
+      continue;
+    }
     const errors = [];
     const objectType = parseObjectString(checkObject).type;
 

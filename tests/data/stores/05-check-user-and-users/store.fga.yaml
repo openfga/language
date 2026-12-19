@@ -1,0 +1,26 @@
+name: Check With Both User And Users
+
+model: |
+  model
+    schema 1.1
+  type user
+  type document
+    relations
+      define viewer: [user]
+
+tuples:
+  - user: user:anne
+    relation: viewer
+    object: document:roadmap
+tests:
+  - name: A check must name its users and objects one way
+    check:
+      - user: user:anne
+        users:
+          - user:anne
+        object: document:roadmap
+        assertions:
+          viewer: true
+      - user: user:anne
+        assertions:
+          viewer: true

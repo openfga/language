@@ -1,0 +1,25 @@
+name: Check With An Invalid Type In Users
+
+model: |
+  model
+    schema 1.1
+  type user
+  type document
+    relations
+      define viewer: [user]
+
+tuples:
+  - user: user:anne
+    relation: viewer
+    object: document:roadmap
+tests:
+  - name: Every entry of users and objects is validated
+    check:
+      - users:
+          - user:anne
+          - team:marketing
+        objects:
+          - document:roadmap
+          - folder:plans
+        assertions:
+          viewer: true

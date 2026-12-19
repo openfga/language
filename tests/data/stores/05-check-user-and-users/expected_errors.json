@@ -1,0 +1,137 @@
+[
+  {
+    "instancePath": "/tests/0/check/0",
+    "schemaPath": "#/properties/tests/items/properties/check/items/allOf/0/oneOf",
+    "keyword": "oneOf",
+    "params": {
+      "passingSchemas": [
+        0,
+        1
+      ]
+    },
+    "message": "must match exactly one schema in oneOf",
+    "schema": [
+      {
+        "required": [
+          "user"
+        ]
+      },
+      {
+        "required": [
+          "users"
+        ]
+      }
+    ],
+    "parentSchema": {
+      "oneOf": [
+        {
+          "required": [
+            "user"
+          ]
+        },
+        {
+          "required": [
+            "users"
+          ]
+        }
+      ]
+    },
+    "data": {
+      "user": "user:anne",
+      "users": [
+        "user:anne"
+      ],
+      "object": "document:roadmap",
+      "assertions": {
+        "viewer": true
+      }
+    }
+  },
+  {
+    "instancePath": "/tests/0/check/1",
+    "schemaPath": "#/properties/tests/items/properties/check/items/allOf/1/oneOf/0/required",
+    "keyword": "required",
+    "params": {
+      "missingProperty": "object"
+    },
+    "message": "must have required property 'object'",
+    "schema": [
+      "object"
+    ],
+    "parentSchema": {
+      "required": [
+        "object"
+      ]
+    },
+    "data": {
+      "user": "user:anne",
+      "assertions": {
+        "viewer": true
+      }
+    }
+  },
+  {
+    "instancePath": "/tests/0/check/1",
+    "schemaPath": "#/properties/tests/items/properties/check/items/allOf/1/oneOf/1/required",
+    "keyword": "required",
+    "params": {
+      "missingProperty": "objects"
+    },
+    "message": "must have required property 'objects'",
+    "schema": [
+      "objects"
+    ],
+    "parentSchema": {
+      "required": [
+        "objects"
+      ]
+    },
+    "data": {
+      "user": "user:anne",
+      "assertions": {
+        "viewer": true
+      }
+    }
+  },
+  {
+    "instancePath": "/tests/0/check/1",
+    "schemaPath": "#/properties/tests/items/properties/check/items/allOf/1/oneOf",
+    "keyword": "oneOf",
+    "params": {
+      "passingSchemas": null
+    },
+    "message": "must match exactly one schema in oneOf",
+    "schema": [
+      {
+        "required": [
+          "object"
+        ]
+      },
+      {
+        "required": [
+          "objects"
+        ]
+      }
+    ],
+    "parentSchema": {
+      "oneOf": [
+        {
+          "required": [
+            "object"
+          ]
+        },
+        {
+          "required": [
+            "objects"
+          ]
+        }
+      ]
+    },
+    "data": {
+      "user": "user:anne",
+      "assertions": {
+        "viewer": true
+      }
+    }
+  }
+]

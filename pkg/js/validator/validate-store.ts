@@ -32,7 +32,10 @@ type Test = {
   list_users: ListUsersTest[];
 };
 
-type CheckTest = Omit<CheckRequestTupleKey, "relation"> & {
+// A check names its users with `user` or `users`, and its objects with `object` or `objects`
+type CheckTest = Partial<Omit<CheckRequestTupleKey, "relation">> & {
+  users?: string[];
+  objects?: string[];
   assertions: Record<string, boolean>;
   // eslint-disable-next-line  @typescript-eslint/no-explicit-any
   context: Record<string, any>;
@@ -381,14 +384,14 @@ const validateTuple: SchemaValidateFunction = function (
 };
 
 // Validate the type field for check and list_objects
-function validateUserField(model: AuthorizationModel, types: string[], userField: string, instancePath: string) {
+function validateUserField(model: AuthorizationModel, types: string[], userField: string, fieldPath: string) {
   const errors = [];
   const foundType = parseUserString(userField).type;
 
   // Ensure valid type
   if (!types.includes(foundType)) {
-    errors.push(invalidUserField(instancePath + "/user"));
-    errors.push(invalidTypeUser(foundType, types, instancePath + "/user"));
+    errors.push(invalidUserField(fieldPath));
+    errors.push(invalidTypeUser(foundType, types, fieldPath));
   }
 
   // Valdidate check user
@@ -411,7 +414,7 @@ function validateUserField(model: AuthorizationModel, types: string[], userField
           relation,
           type,
           userRelations.map((rel) => rel.split("#")[1]),
-          instancePath + "/user",
+          fieldPath,
         ),
       );
     }
@@ -443,6 +446,25 @@ function validateAssertionField(
   return errors;
 }
 
+// List the values of a field that takes a single value (`user`) or a list (`users`),
+// each with the path to report its errors on
+function checkFieldEntries(
+  single: unknown,
+  list: unknown,
+  singleKey: string,
+  listKey: string,
+): { value: string; path: string }[] {
+  if (Array.isArray(list)) {
+    return list
+      .map((value, index) => ({ value, path: `/${listKey}/${index}` }))
+      .filter((entry): entry is { value: string; path: string } => typeof entry.value === "string");
+  }
+  if (typeof single === "string") {
+    return [{ value: single, path: `/${singleKey}` }];
+  }
+  return [];
+}
+
 // Validate Check Tuple
 function validateCheck(
   model: AuthorizationModel,
@@ -455,34 +477,45 @@ function validateCheck(
 
   const types = model.type_definitions.map((d) => d.type);
 
-  if (checkTest.user && isStringValue(checkTest.user)) {
-    const checkUser = checkTest.user;
-    userErrors.push(...validateUserField(model, types, checkUser, instancePath));
-    if (!userErrors.length) {
+  for (const { value: checkUser, path } of checkFieldEntries(checkTest.user, checkTest.users, "user", "users")) {
+    const errors = validateUserField(model, types, checkUser, instancePath + path);
+    if (!errors.length) {
       if (!tuples.map((tuple) => tuple.user).filter((user) => user === checkUser).length) {
-        userErrors.push(undefinedTypeTuple(checkUser, instancePath + "/user"));
+        errors.push(undefinedTypeTuple(checkUser, instancePath + path));
       }
     }
+    userErrors.push(...errors);
   }
 
   const objectErrors = [];
+  // Validate the assertions once for each object type, so a list of objects of one type reports them once
+  const objectTypes: string[] = [];
 
-  if (checkTest.object && isStringValue(checkTest.object)) {
-    const checkObject = checkTest.object;
+  for (const { value: checkObject, path } of checkFieldEntries(
+    checkTest.object,
+    checkTest.objects,
+    "object",
+    "objects",
+  )) {
+    const errors = [];
     const objectType = parseObjectString(checkObject).type;
 
     // Ensure valid type of object
     if (!types.includes(objectType)) {
-      objectErrors.push(invalidTypeUser(objectType, types, instancePath + "/object"));
+      errors.push(invalidTypeUser(objectType, types, instancePath + path));
     }
 
-    if (!objectErrors.length) {
+    if (!errors.length) {
       if (!tuples.map((tuple) => tuple.object).filter((object) => object === checkObject).length) {
-        objectErrors.push(undefinedTypeTuple(checkObject, instancePath + "/object"));
+        errors.push(undefinedTypeTuple(checkObject, instancePath + path));
       }
     }
 
-    objectErrors.push(...validateAssertionField(model, objectType, checkTest.assertions, instancePath));
+    objectErrors.push(...errors);
+    if (!objectTypes.includes(objectType)) {
+      objectTypes.push(objectType);
+      objectErrors.push(...validateAssertionField(model, objectType, checkTest.assertions, instancePath));
+    }
   }
 
   const context = checkTest.context;
@@ -510,7 +543,7 @@ function validateListObject(
   if (listObjects.user && isStringValue(listObjects.user)) {
     const listUser = listObjects.user;
 
-    errors.push(...validateUserField(model, types, listUser, instancePath));
+    errors.push(...validateUserField(model, types, listUser, instancePath + "/user"));
 
     if (!errors.length) {
       if (!tuples.map((tuple) => tuple.user).filter((user) => user === listUser).length) {
@@ -655,7 +688,10 @@ function validateTestTypes(store: Store, model: AuthorizationModel, instancePath
     // Validate check
     if (test.check) {
       for (const [testNumber, singleCheckTest] of Object.entries(test.check)) {
-        if (!singleCheckTest.user || !singleCheckTest.object) {
+        if (
+          (!singleCheckTest.user && !singleCheckTest.users) ||
+          (!singleCheckTest.object && !singleCheckTest.objects)
+        ) {
           return false;
         }
         errors.push(
@@ -891,17 +927,39 @@ const OPENFGA_YAML_SCHEMA: Schema = {
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["user", "object", "assertions"],
+              required: ["assertions"],
+              allOf: [
+                { oneOf: [{ required: ["user"] }, { required: ["users"] }] },
+                { oneOf: [{ required: ["object"] }, { required: ["objects"] }] },
+              ],
               properties: {
                 user: {
                   type: "string",
                   format: "user",
                   description: "the user",
                 },
+                users: {
+                  type: "array",
+                  minItems: 1,
+                  items: {
+                    type: "string",
+                    format: "user",
+                  },
+                  description: "the users, each checked with every object (use instead of user)",
+                },
                 object: {
                   type: "string",
                   format: "object",
                   description: "the object",
+                },
+                objects: {
+                  type: "array",
+                  minItems: 1,
+                  items: {
+                    type: "string",
+                    format: "object",
+                  },
+                  description: "the objects, each checked with every user (use instead of object)",
                 },
                 assertions: {
                   type: "object",

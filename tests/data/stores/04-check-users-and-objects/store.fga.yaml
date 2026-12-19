@@ -1,0 +1,42 @@
+name: Check With Users And Objects
+
+model: |
+  model
+    schema 1.1
+  type user
+  type document
+    relations
+      define viewer: [user]
+
+tuples:
+  - user: user:anne
+    relation: viewer
+    object: document:roadmap
+  - user: user:bob
+    relation: viewer
+    object: document:roadmap
+  - user: user:anne
+    relation: viewer
+    object: document:budget
+tests:
+  - name: Lists of users and objects
+    check:
+      - users:
+          - user:anne
+          - user:bob
+        object: document:roadmap
+        assertions:
+          viewer: true
+      - user: user:anne
+        objects:
+          - document:roadmap
+          - document:budget
+        assertions:
+          viewer: true
+      - users:
+          - user:anne
+          - user:bob
+        objects:
+          - document:roadmap
+        assertions:
+          viewer: true

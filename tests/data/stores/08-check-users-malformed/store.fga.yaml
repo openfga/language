@@ -1,0 +1,25 @@
+name: Check With A Malformed Entry In Users
+
+model: |
+  model
+    schema 1.1
+  type user
+  type document
+    relations
+      define viewer: [user]
+
+tuples:
+  - user: user:anne
+    relation: viewer
+    object: document:roadmap
+tests:
+  - name: A malformed entry is reported by its format
+    check:
+      - users:
+          - user:anne
+          - anne
+        objects:
+          - document:roadmap
+          - roadmap
+        assertions:
+          viewer: true

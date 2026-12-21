@@ -1,0 +1,27 @@
+name: Check With Usersets In Users
+model: |
+  model
+    schema 1.1
+  type user
+  type group
+    relations
+      define member: [user]
+  type document
+    relations
+      define viewer: [user, group#member]
+tuples:
+  - user: user:anne
+    relation: viewer
+    object: document:roadmap
+  - user: group:eng#member
+    relation: viewer
+    object: document:roadmap
+tests:
+  - name: Usersets in a list of users
+    check:
+      - users:
+          - group:eng#member
+          - user:anne
+        object: document:roadmap
+        assertions:
+          viewer: true

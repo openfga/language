@@ -1,0 +1,32 @@
+[
+  {
+    "instancePath": "/tests/0/check/0/users/1",
+    "schemaPath": "#/properties/tests/items/properties/check/items/properties/users/items/format",
+    "keyword": "format",
+    "params": {
+      "format": "user"
+    },
+    "message": "must match format \"user\"",
+    "schema": "user",
+    "parentSchema": {
+      "type": "string",
+      "format": "user"
+    },
+    "data": "anne"
+  },
+  {
+    "instancePath": "/tests/0/check/0/objects/1",
+    "schemaPath": "#/properties/tests/items/properties/check/items/properties/objects/items/format",
+    "keyword": "format",
+    "params": {
+      "format": "object"
+    },
+    "message": "must match format \"object\"",
+    "schema": "object",
+    "parentSchema": {
+      "type": "string",
+      "format": "object"
+    },
+    "data": "roadmap"
+  }
+]

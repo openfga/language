@@ -1,0 +1,312 @@
+[
+  {
+    "keyword": "valid_store",
+    "message": "cannot contain both 'user' and 'users'",
+    "instancePath": "/tests/0/check/0/users",
+    "schemaPath": "#/valid_store",
+    "schema": true,
+    "data": {
+      "name": "Check With Both User And Users",
+      "model": "model\n  schema 1.1\ntype user\ntype document\n  relations\n    define viewer: [user]\n",
+      "tuples": [
+        {
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:roadmap"
+        }
+      ],
+      "tests": [
+        {
+          "name": "A check must name its users and objects one way",
+          "check": [
+            {
+              "user": "user:anne",
+              "users": [
+                "user:anne"
+              ],
+              "object": "document:roadmap",
+              "assertions": {
+                "viewer": true
+              }
+            },
+            {
+              "user": "user:anne",
+              "assertions": {
+                "viewer": true
+              }
+            },
+            {
+              "object": "document:roadmap",
+              "objects": [
+                "document:roadmap"
+              ],
+              "assertions": {
+                "viewer": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "Other tests are still validated",
+          "check": [
+            {
+              "user": "user:anne",
+              "object": "document:roadmap",
+              "assertions": {
+                "editor": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "keyword": "valid_store",
+    "message": "must specify 'object' or 'objects'",
+    "instancePath": "/tests/0/check/1",
+    "schemaPath": "#/valid_store",
+    "schema": true,
+    "data": {
+      "name": "Check With Both User And Users",
+      "model": "model\n  schema 1.1\ntype user\ntype document\n  relations\n    define viewer: [user]\n",
+      "tuples": [
+        {
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:roadmap"
+        }
+      ],
+      "tests": [
+        {
+          "name": "A check must name its users and objects one way",
+          "check": [
+            {
+              "user": "user:anne",
+              "users": [
+                "user:anne"
+              ],
+              "object": "document:roadmap",
+              "assertions": {
+                "viewer": true
+              }
+            },
+            {
+              "user": "user:anne",
+              "assertions": {
+                "viewer": true
+              }
+            },
+            {
+              "object": "document:roadmap",
+              "objects": [
+                "document:roadmap"
+              ],
+              "assertions": {
+                "viewer": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "Other tests are still validated",
+          "check": [
+            {
+              "user": "user:anne",
+              "object": "document:roadmap",
+              "assertions": {
+                "editor": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "keyword": "valid_store",
+    "message": "must specify 'user' or 'users'",
+    "instancePath": "/tests/0/check/2",
+    "schemaPath": "#/valid_store",
+    "schema": true,
+    "data": {
+      "name": "Check With Both User And Users",
+      "model": "model\n  schema 1.1\ntype user\ntype document\n  relations\n    define viewer: [user]\n",
+      "tuples": [
+        {
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:roadmap"
+        }
+      ],
+      "tests": [
+        {
+          "name": "A check must name its users and objects one way",
+          "check": [
+            {
+              "user": "user:anne",
+              "users": [
+                "user:anne"
+              ],
+              "object": "document:roadmap",
+              "assertions": {
+                "viewer": true
+              }
+            },
+            {
+              "user": "user:anne",
+              "assertions": {
+                "viewer": true
+              }
+            },
+            {
+              "object": "document:roadmap",
+              "objects": [
+                "document:roadmap"
+              ],
+              "assertions": {
+                "viewer": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "Other tests are still validated",
+          "check": [
+            {
+              "user": "user:anne",
+              "object": "document:roadmap",
+              "assertions": {
+                "editor": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "keyword": "valid_store",
+    "message": "cannot contain both 'object' and 'objects'",
+    "instancePath": "/tests/0/check/2/objects",
+    "schemaPath": "#/valid_store",
+    "schema": true,
+    "data": {
+      "name": "Check With Both User And Users",
+      "model": "model\n  schema 1.1\ntype user\ntype document\n  relations\n    define viewer: [user]\n",
+      "tuples": [
+        {
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:roadmap"
+        }
+      ],
+      "tests": [
+        {
+          "name": "A check must name its users and objects one way",
+          "check": [
+            {
+              "user": "user:anne",
+              "users": [
+                "user:anne"
+              ],
+              "object": "document:roadmap",
+              "assertions": {
+                "viewer": true
+              }
+            },
+            {
+              "user": "user:anne",
+              "assertions": {
+                "viewer": true
+              }
+            },
+            {
+              "object": "document:roadmap",
+              "objects": [
+                "document:roadmap"
+              ],
+              "assertions": {
+                "viewer": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "Other tests are still validated",
+          "check": [
+            {
+              "user": "user:anne",
+              "object": "document:roadmap",
+              "assertions": {
+                "editor": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "keyword": "valid_store",
+    "message": "`editor` is not a relationship for type `document`.",
+    "instancePath": "/tests/1/check/0/assertions/editor",
+    "schemaPath": "#/valid_store",
+    "schema": true,
+    "data": {
+      "name": "Check With Both User And Users",
+      "model": "model\n  schema 1.1\ntype user\ntype document\n  relations\n    define viewer: [user]\n",
+      "tuples": [
+        {
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:roadmap"
+        }
+      ],
+      "tests": [
+        {
+          "name": "A check must name its users and objects one way",
+          "check": [
+            {
+              "user": "user:anne",
+              "users": [
+                "user:anne"
+              ],
+              "object": "document:roadmap",
+              "assertions": {
+                "viewer": true
+              }
+            },
+            {
+              "user": "user:anne",
+              "assertions": {
+                "viewer": true
+              }
+            },
+            {
+              "object": "document:roadmap",
+              "objects": [
+                "document:roadmap"
+              ],
+              "assertions": {
+                "viewer": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "Other tests are still validated",
+          "check": [
+            {
+              "user": "user:anne",
+              "object": "document:roadmap",
+              "assertions": {
+                "editor": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,116 @@
+[
+  {
+    "keyword": "valid_store",
+    "message": "`user` field must be one of [<type>:<id>, <type>:* or <type>:<id>#<relation>]",
+    "instancePath": "/tests/0/check/0/users/1",
+    "schemaPath": "#/valid_store",
+    "schema": true,
+    "data": {
+      "name": "Check With An Invalid Type In Users",
+      "model": "model\n  schema 1.1\ntype user\ntype document\n  relations\n    define viewer: [user]\n",
+      "tuples": [
+        {
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:roadmap"
+        }
+      ],
+      "tests": [
+        {
+          "name": "Every entry of users and objects is validated",
+          "check": [
+            {
+              "users": [
+                "user:anne",
+                "team:marketing"
+              ],
+              "objects": [
+                "document:roadmap",
+                "folder:plans"
+              ],
+              "assertions": {
+                "viewer": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "keyword": "valid_store",
+    "message": "invalid type 'team'. Valid types are [user,document]",
+    "instancePath": "/tests/0/check/0/users/1",
+    "schemaPath": "#/valid_store",
+    "schema": true,
+    "data": {
+      "name": "Check With An Invalid Type In Users",
+      "model": "model\n  schema 1.1\ntype user\ntype document\n  relations\n    define viewer: [user]\n",
+      "tuples": [
+        {
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:roadmap"
+        }
+      ],
+      "tests": [
+        {
+          "name": "Every entry of users and objects is validated",
+          "check": [
+            {
+              "users": [
+                "user:anne",
+                "team:marketing"
+              ],
+              "objects": [
+                "document:roadmap",
+                "folder:plans"
+              ],
+              "assertions": {
+                "viewer": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "keyword": "valid_store",
+    "message": "invalid type 'folder'. Valid types are [user,document]",
+    "instancePath": "/tests/0/check/0/objects/1",
+    "schemaPath": "#/valid_store",
+    "schema": true,
+    "data": {
+      "name": "Check With An Invalid Type In Users",
+      "model": "model\n  schema 1.1\ntype user\ntype document\n  relations\n    define viewer: [user]\n",
+      "tuples": [
+        {
+          "user": "user:anne",
+          "relation": "viewer",
+          "object": "document:roadmap"
+        }
+      ],
+      "tests": [
+        {
+          "name": "Every entry of users and objects is validated",
+          "check": [
+            {
+              "users": [
+                "user:anne",
+                "team:marketing"
+              ],
+              "objects": [
+                "document:roadmap",
+                "folder:plans"
+              ],
+              "assertions": {
+                "viewer": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

@@ -1,6 +1,7 @@
-// Command schemagen writes schemas/authorization-model.schema.json from the
-// OpenFGA API protobuf definitions, so the schema follows the field names and
-// validation rules of the API instead of being maintained by hand.
+// Command schemagen writes the JSON schemas in the schemas folder, so they follow
+// their sources instead of being maintained by hand: authorization-model.schema.json
+// from the OpenFGA API protobuf definitions, and store.schema.json and
+// tuples.schema.json from the store file types in pkg/go/storefile.
 //
 // Run it from pkg/go with `go run ./internal/cmd/schemagen`.
 package main
@@ -11,6 +12,7 @@ import (
 	"flag"
 	"log"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -40,17 +42,44 @@ var optionalFields = map[protoreflect.FullName]bool{
 }
 
 func main() {
-	out := flag.String("out", "../../schemas/authorization-model.schema.json", "file to write the schema to")
+	out := flag.String("out", "../../schemas", "folder to write the schemas to")
+	storefileDir := flag.String("storefile", "storefile", "source folder of the storefile package")
 	flag.Parse()
 
-	schema, err := authorizationModelSchema()
+	schemas, err := generateSchemas(*storefileDir)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	if err := os.WriteFile(*out, schema, 0o600); err != nil {
-		log.Fatal(err)
+	for name, schema := range schemas {
+		if err := os.WriteFile(filepath.Join(*out, name), schema, 0o600); err != nil {
+			log.Fatal(err)
+		}
 	}
+}
+
+// generateSchemas returns every schema, keyed by file name.
+func generateSchemas(storefileDir string) (map[string][]byte, error) {
+	model, err := authorizationModelSchema()
+	if err != nil {
+		return nil, err
+	}
+
+	store, err := storeSchema(storefileDir)
+	if err != nil {
+		return nil, err
+	}
+
+	tuples, err := tuplesSchema(storefileDir)
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string][]byte{
+		"authorization-model.schema.json": model,
+		"store.schema.json":               store,
+		"tuples.schema.json":              tuples,
+	}, nil
 }
 
 // authorizationModelSchema returns the JSON schema of openfga.v1.AuthorizationModel.
@@ -64,6 +93,11 @@ func authorizationModelSchema() ([]byte, error) {
 	root["description"] = schemaDescription
 	root["definitions"] = g.definitions
 
+	return encode(root)
+}
+
+// encode writes a schema as indented JSON.
+func encode(root map[string]any) ([]byte, error) {
 	var buf bytes.Buffer
 
 	encoder := json.NewEncoder(&buf)

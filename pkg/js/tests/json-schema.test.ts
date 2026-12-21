@@ -19,7 +19,7 @@ const modelSchema = readSchema("authorization-model.schema.json");
 
 const newAjv = () => new Ajv({ allErrors: true }).addSchema(tuplesSchema);
 
-const tupleProps = tuplesSchema.definitions.tuple.properties;
+const tupleProps = tuplesSchema.definitions.tupleKey.properties;
 
 describe("published JSON schemas", () => {
   it("are valid draft-07 schemas", () => {
@@ -31,16 +31,27 @@ describe("published JSON schemas", () => {
   });
 
   it("build their patterns from the shared validation rules", () => {
-    const sized = "(?=\\S{2,256}$)";
+    const object = { allOf: [{ pattern: `^${Rules.type}:${Rules.id}$` }, { pattern: `^${Rules.object}$` }] };
     expect(tupleProps.relation.pattern).toBe(`^${Rules.relation}$`);
-    expect(tupleProps.condition.properties.name.pattern).toBe(`^${Rules.condition}$`);
-    expect(tupleProps.object.pattern).toBe(`^${sized}${Rules.type}:${Rules.id}$`);
-    expect(tupleProps.user.pattern).toBe(
-      `^(?:${Rules.type}:${Rules.id}#${Rules.relation}|${sized}${Rules.type}:${Rules.id}|${Rules.type}:\\*)$`,
-    );
+    expect(tuplesSchema.definitions.relationshipCondition.properties.name.pattern).toBe(`^${Rules.condition}$`);
+    expect(tupleProps.object.allOf).toEqual(object.allOf);
+    expect(tupleProps.user.anyOf).toEqual([
+      { pattern: `^${Rules.type}:${Rules.id}#${Rules.relation}$` },
+      object,
+      { pattern: `^${Rules.type}:\\*$` },
+    ]);
+  });
+
+  it("use no lookaheads, so RE2 based validators can load them", () => {
+    [tuplesSchema, storeSchema, modelSchema].forEach((schema) => {
+      expect(JSON.stringify(schema)).not.toContain("(?=");
+    });
   });
 
   describe("user and object patterns agree with the validator", () => {
+    const ajv = new Ajv({ allErrors: true });
+    const validateUser = ajv.compile(tupleProps.user);
+    const validateObject = ajv.compile(tupleProps.object);
     const values = [
       "user:anne",
       "user:*",
@@ -60,8 +71,8 @@ describe("published JSON schemas", () => {
 
     values.forEach((value) => {
       it(`for ${value.length > 40 ? value.slice(0, 40) + "..." : value}`, () => {
-        expect(new RegExp(tupleProps.user.pattern).test(value)).toBe(Validator.user(value));
-        expect(new RegExp(tupleProps.object.pattern).test(value)).toBe(Validator.object(value));
+        expect(validateUser(value)).toBe(Validator.user(value));
+        expect(validateObject(value)).toBe(Validator.object(value));
       });
     });
   });

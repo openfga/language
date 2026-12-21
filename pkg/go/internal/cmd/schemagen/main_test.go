@@ -10,21 +10,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var schemaPath = filepath.Join("..", "..", "..", "..", "..", "schemas", "authorization-model.schema.json")
+var (
+	schemasDir   = filepath.Join("..", "..", "..", "..", "..", "schemas")
+	storefileDir = filepath.Join("..", "..", "..", "storefile")
+)
 
-// TestSchemaIsUpToDate fails when the checked in schema doesn't match what the
-// generator produces from the current API definitions.
-func TestSchemaIsUpToDate(t *testing.T) {
+// TestSchemasAreUpToDate fails when a checked in schema doesn't match what the
+// generator produces from the current API definitions and store file types.
+func TestSchemasAreUpToDate(t *testing.T) {
 	t.Parallel()
 
-	want, err := authorizationModelSchema()
+	schemas, err := generateSchemas(storefileDir)
 	require.NoError(t, err)
+	require.Len(t, schemas, 3)
 
-	got, err := os.ReadFile(schemaPath)
-	require.NoError(t, err)
+	for name, want := range schemas {
+		got, err := os.ReadFile(filepath.Join(schemasDir, name))
+		require.NoError(t, err)
 
-	if strings.ReplaceAll(string(got), "\r\n", "\n") != string(want) {
-		t.Fatalf("schemas/authorization-model.schema.json is out of date, run `make generate-schemas`. Generated schema:\n%s", want)
+		if strings.ReplaceAll(string(got), "\r\n", "\n") != string(want) {
+			t.Fatalf("schemas/%s is out of date, run `make generate-schemas`. Generated schema:\n%s", name, want)
+		}
 	}
 }
 

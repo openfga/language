@@ -21,7 +21,7 @@ test: test-go test-js test-java
 lint: lint-go lint-js lint-java lint-tests
 
 .PHONY: generate-schemas
-generate-schemas: ## Regenerate schemas/authorization-model.schema.json from the API definitions
+generate-schemas: ## Regenerate the JSON schemas from the API definitions and the store file types
 	cd pkg/go && go run ./internal/cmd/schemagen
 
 #### Go #####

@@ -146,25 +146,25 @@ func Parse(data []byte) (*StoreData, error) {
 // Validate checks the rules of the format that decoding can't, like a check setting
 // exactly one of user and users. It doesn't check the store against its model.
 func (storeData *StoreData) Validate() error {
-	var errs error
+	var errs []error
 
 	for _, test := range storeData.Tests {
 		for index, check := range test.Check {
 			if check.User != "" && len(check.Users) > 0 {
-				errs = errors.Join(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrUserAndUsersConflict))
+				errs = append(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrUserAndUsersConflict))
 			} else if check.User == "" && len(check.Users) == 0 {
-				errs = errors.Join(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrUserRequired))
+				errs = append(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrUserRequired))
 			}
 
 			if check.Object != "" && len(check.Objects) > 0 {
-				errs = errors.Join(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrObjectAndObjectsConflict))
+				errs = append(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrObjectAndObjectsConflict))
 			} else if check.Object == "" && len(check.Objects) == 0 {
-				errs = errors.Join(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrObjectRequired))
+				errs = append(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrObjectRequired))
 			}
 		}
 	}
 
-	return errs
+	return errors.Join(errs...)
 }
 
 // EffectiveUsers returns the users the check runs for.

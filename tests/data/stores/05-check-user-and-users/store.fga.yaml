@@ -24,3 +24,14 @@ tests:
       - user: user:anne
         assertions:
           viewer: true
+      - object: document:roadmap
+        objects:
+          - document:roadmap
+        assertions:
+          viewer: true
+  - name: Other tests are still validated
+    check:
+      - user: user:anne
+        object: document:roadmap
+        assertions:
+          editor: true

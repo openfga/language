@@ -152,36 +152,6 @@
                   "required": [
                     "assertions"
                   ],
-                  "allOf": [
-                    {
-                      "oneOf": [
-                        {
-                          "required": [
-                            "user"
-                          ]
-                        },
-                        {
-                          "required": [
-                            "users"
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "oneOf": [
-                        {
-                          "required": [
-                            "object"
-                          ]
-                        },
-                        {
-                          "required": [
-                            "objects"
-                          ]
-                        }
-                      ]
-                    }
-                  ],
                   "properties": {
                     "user": {
                       "type": "string",
@@ -371,36 +341,6 @@
       "additionalProperties": false,
       "required": [
         "assertions"
-      ],
-      "allOf": [
-        {
-          "oneOf": [
-            {
-              "required": [
-                "user"
-              ]
-            },
-            {
-              "required": [
-                "users"
-              ]
-            }
-          ]
-        },
-        {
-          "oneOf": [
-            {
-              "required": [
-                "object"
-              ]
-            },
-            {
-              "required": [
-                "objects"
-              ]
-            }
-          ]
-        }
       ],
       "properties": {
         "user": {

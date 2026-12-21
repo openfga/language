@@ -466,6 +466,27 @@ function checkFieldEntries(
   return [];
 }
 
+// A check names its users with `user` or `users`, and its objects with `object` or `objects`.
+// Uses the same messages as the CLI's `fga model test`.
+function validateCheckFields(checkTest: CheckTest, instancePath: string) {
+  const errors = [];
+  const fields = [
+    ["user", "users"],
+    ["object", "objects"],
+  ] as const;
+  for (const [singleKey, listKey] of fields) {
+    const list = checkTest[listKey];
+    const hasSingle = !!checkTest[singleKey];
+    const hasList = Array.isArray(list) && list.length > 0;
+    if (hasSingle && hasList) {
+      errors.push(invalidStore(`cannot contain both '${singleKey}' and '${listKey}'`, instancePath + `/${listKey}`));
+    } else if (!hasSingle && !hasList) {
+      errors.push(invalidStore(`must specify '${singleKey}' or '${listKey}'`, instancePath));
+    }
+  }
+  return errors;
+}
+
 // Validate Check Tuple
 function validateCheck(
   model: AuthorizationModel,
@@ -697,21 +718,14 @@ function validateTestTypes(store: Store, model: AuthorizationModel, instancePath
     // Validate check
     if (test.check) {
       for (const [testNumber, singleCheckTest] of Object.entries(test.check)) {
-        if (
-          (!singleCheckTest.user && !singleCheckTest.users) ||
-          (!singleCheckTest.object && !singleCheckTest.objects)
-        ) {
-          return false;
+        const checkPath = instancePath + `/tests/${singleTest}/check/${testNumber}`;
+        const fieldErrors = validateCheckFields(singleCheckTest, checkPath);
+        if (fieldErrors.length) {
+          // Report this check and keep validating the other checks and tests
+          errors.push(...fieldErrors);
+          continue;
         }
-        errors.push(
-          ...validateCheck(
-            model,
-            singleCheckTest,
-            tuples,
-            params,
-            instancePath + `/tests/${singleTest}/check/${testNumber}`,
-          ),
-        );
+        errors.push(...validateCheck(model, singleCheckTest, tuples, params, checkPath));
       }
     }
 
@@ -937,10 +951,6 @@ const OPENFGA_YAML_SCHEMA: Schema = {
               type: "object",
               additionalProperties: false,
               required: ["assertions"],
-              allOf: [
-                { oneOf: [{ required: ["user"] }, { required: ["users"] }] },
-                { oneOf: [{ required: ["object"] }, { required: ["objects"] }] },
-              ],
               properties: {
                 user: {
                   type: "string",

@@ -10,6 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// Errors a check can have, returned by Validate inside a *CheckError.
 var (
 	ErrUserAndUsersConflict     = errors.New("cannot contain both 'user' and 'users'")
 	ErrUserRequired             = errors.New("must specify 'user' or 'users'")
@@ -65,7 +66,7 @@ type ModelTestCheck struct {
 	// Several objects to run the same assertions for.
 	Objects []string `json:"objects,omitempty" yaml:"objects,omitempty"`
 	// The context used to evaluate conditions.
-	Context *map[string]any `json:"context" yaml:"context,omitempty"`
+	Context map[string]any `json:"context" yaml:"context,omitempty"`
 	// The expected result for each relation.
 	Assertions map[string]bool `json:"assertions" yaml:"assertions"`
 }
@@ -77,7 +78,7 @@ type ModelTestListObjects struct {
 	// The object type.
 	Type string `json:"type" yaml:"type"`
 	// The context used to evaluate conditions.
-	Context *map[string]any `json:"context" yaml:"context"`
+	Context map[string]any `json:"context" yaml:"context,omitempty"`
 	// The expected objects for each relation.
 	Assertions map[string][]string `json:"assertions" yaml:"assertions"`
 }
@@ -89,7 +90,7 @@ type ModelTestListUsers struct {
 	// The types of users to list.
 	UserFilter []UserTypeFilter `json:"user_filter" yaml:"user_filter"`
 	// The context used to evaluate conditions.
-	Context *map[string]any `json:"context" yaml:"context,omitempty"`
+	Context map[string]any `json:"context" yaml:"context,omitempty"`
 	// The expected users for each relation.
 	Assertions map[string]ModelTestListUsersAssertion `json:"assertions" yaml:"assertions"`
 }
@@ -117,7 +118,7 @@ type RelationshipCondition struct {
 	// The condition name.
 	Name string `json:"name" yaml:"name"`
 	// The context stored with the tuple.
-	Context *map[string]any `json:"context,omitempty" yaml:"context,omitempty"`
+	Context map[string]any `json:"context,omitempty" yaml:"context,omitempty"`
 }
 
 // UserTypeFilter selects the users a list users call returns.
@@ -125,7 +126,7 @@ type UserTypeFilter struct {
 	// The user type.
 	Type string `json:"type" yaml:"type"`
 	// The relation, to list usersets of the type.
-	Relation *string `json:"relation,omitempty" yaml:"relation,omitempty"`
+	Relation string `json:"relation,omitempty" yaml:"relation,omitempty"`
 }
 
 // Parse decodes a store file. Like the CLI, it rejects fields it doesn't know. It
@@ -143,23 +144,48 @@ func Parse(data []byte) (*StoreData, error) {
 	return &storeData, nil
 }
 
+// CheckError is a problem with one check, such as setting both user and users.
+type CheckError struct {
+	// The name of the test the check is in.
+	Test string
+	// The position of the check in the test.
+	Index int
+	// The problem, one of the Err values.
+	Err error
+}
+
+func (e *CheckError) Error() string {
+	return fmt.Sprintf("test %s check %d: %v", e.Test, e.Index, e.Err)
+}
+
+func (e *CheckError) Unwrap() error {
+	return e.Err
+}
+
 // Validate checks the rules of the format that decoding can't, like a check setting
-// exactly one of user and users. It doesn't check the store against its model.
-func (storeData *StoreData) Validate() error {
+// exactly one of user and users. It returns every problem it finds, each as a
+// *CheckError. It doesn't check the store against its model.
+func (s *StoreData) Validate() error {
 	var errs []error
 
-	for _, test := range storeData.Tests {
-		for index, check := range test.Check {
-			if check.User != "" && len(check.Users) > 0 {
-				errs = append(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrUserAndUsersConflict))
-			} else if check.User == "" && len(check.Users) == 0 {
-				errs = append(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrUserRequired))
+	for i := range s.Tests {
+		test := &s.Tests[i]
+
+		for index := range test.Check {
+			check := &test.Check[index]
+
+			switch {
+			case check.User != "" && len(check.Users) > 0:
+				errs = append(errs, &CheckError{Test: test.Name, Index: index, Err: ErrUserAndUsersConflict})
+			case check.User == "" && len(check.Users) == 0:
+				errs = append(errs, &CheckError{Test: test.Name, Index: index, Err: ErrUserRequired})
 			}
 
-			if check.Object != "" && len(check.Objects) > 0 {
-				errs = append(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrObjectAndObjectsConflict))
-			} else if check.Object == "" && len(check.Objects) == 0 {
-				errs = append(errs, fmt.Errorf("test %s check %d: %w", test.Name, index, ErrObjectRequired))
+			switch {
+			case check.Object != "" && len(check.Objects) > 0:
+				errs = append(errs, &CheckError{Test: test.Name, Index: index, Err: ErrObjectAndObjectsConflict})
+			case check.Object == "" && len(check.Objects) == 0:
+				errs = append(errs, &CheckError{Test: test.Name, Index: index, Err: ErrObjectRequired})
 			}
 		}
 	}
@@ -168,19 +194,19 @@ func (storeData *StoreData) Validate() error {
 }
 
 // EffectiveUsers returns the users the check runs for.
-func (check ModelTestCheck) EffectiveUsers() []string {
-	if len(check.Users) > 0 {
-		return check.Users
+func (c *ModelTestCheck) EffectiveUsers() []string {
+	if len(c.Users) > 0 {
+		return c.Users
 	}
 
-	return []string{check.User}
+	return []string{c.User}
 }
 
 // EffectiveObjects returns the objects the check runs for.
-func (check ModelTestCheck) EffectiveObjects() []string {
-	if len(check.Objects) > 0 {
-		return check.Objects
+func (c *ModelTestCheck) EffectiveObjects() []string {
+	if len(c.Objects) > 0 {
+		return c.Objects
 	}
 
-	return []string{check.Object}
+	return []string{c.Object}
 }

@@ -101,7 +101,6 @@ tests:
 	require.NoError(t, err)
 	require.NoError(t, storeData.Validate())
 
-	member := "member"
 	hour10 := map[string]any{"hour": 10}
 	hour9 := map[string]any{"hour": 9}
 
@@ -114,7 +113,7 @@ tests:
 			User:      "user:anne",
 			Relation:  "viewer",
 			Object:    "document:roadmap",
-			Condition: &storefile.RelationshipCondition{Name: "in_office_hours", Context: &hour9},
+			Condition: &storefile.RelationshipCondition{Name: "in_office_hours", Context: hour9},
 		}},
 		Tests: []storefile.ModelTest{{
 			Name:        "test",
@@ -124,19 +123,19 @@ tests:
 			Check: []storefile.ModelTestCheck{{
 				Users:      []string{"user:anne", "user:beth"},
 				Objects:    []string{"document:roadmap"},
-				Context:    &hour10,
+				Context:    hour10,
 				Assertions: map[string]bool{"viewer": true},
 			}},
 			ListObjects: []storefile.ModelTestListObjects{{
 				User:       "user:anne",
 				Type:       "document",
-				Context:    &hour10,
+				Context:    hour10,
 				Assertions: map[string][]string{"viewer": {"document:roadmap"}},
 			}},
 			ListUsers: []storefile.ModelTestListUsers{{
 				Object:     "document:roadmap",
-				UserFilter: []storefile.UserTypeFilter{{Type: "user"}, {Type: "group", Relation: &member}},
-				Context:    &hour10,
+				UserFilter: []storefile.UserTypeFilter{{Type: "user"}, {Type: "group", Relation: "member"}},
+				Context:    hour10,
 				Assertions: map[string]storefile.ModelTestListUsersAssertion{
 					"viewer": {Users: []string{"user:anne", "group:eng#member"}},
 				},
@@ -255,6 +254,10 @@ func TestValidate(t *testing.T) {
 				require.ErrorIs(t, err, wantErr)
 			}
 
+			var checkErr *storefile.CheckError
+			require.ErrorAs(t, err, &checkErr)
+			assert.Equal(t, "test", checkErr.Test)
+			assert.Equal(t, 0, checkErr.Index)
 			assert.Contains(t, err.Error(), "test test check 0: ")
 		})
 	}
@@ -318,7 +321,6 @@ tests:
       list_objects:
         - user: user:anne
           type: document
-          context: null
           assertions:
             viewer:
                 - document:roadmap

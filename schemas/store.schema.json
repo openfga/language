@@ -1,0 +1,436 @@
+{
+  "$id": "https://raw.githubusercontent.com/openfga/language/main/schemas/store.schema.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "modelTest": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "description": "The check assertions.",
+          "items": {
+            "$ref": "#/definitions/modelTestCheck"
+          },
+          "type": "array"
+        },
+        "description": {
+          "description": "The test description.",
+          "type": "string"
+        },
+        "list_objects": {
+          "description": "The list objects assertions.",
+          "items": {
+            "$ref": "#/definitions/modelTestListObjects"
+          },
+          "type": "array"
+        },
+        "list_users": {
+          "description": "The list users assertions.",
+          "items": {
+            "$ref": "#/definitions/modelTestListUsers"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "The test name.",
+          "type": "string"
+        },
+        "tuple_file": {
+          "description": "The path of a tuple file with tuples added for this test.",
+          "type": "string"
+        },
+        "tuples": {
+          "description": "Tuples added to the store's tuples for this test.",
+          "items": {
+            "$ref": "#/definitions/tupleKey"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "modelTestCheck": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "user"
+              ]
+            },
+            {
+              "required": [
+                "users"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "object"
+              ]
+            },
+            {
+              "required": [
+                "objects"
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "assertions": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "description": "The expected result for each relation.",
+          "type": "object"
+        },
+        "context": {
+          "description": "The context used to evaluate conditions.",
+          "type": "object"
+        },
+        "object": {
+          "allOf": [
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+            },
+            {
+              "pattern": "^[^\\s]{2,256}$"
+            }
+          ],
+          "description": "The object.",
+          "type": "string"
+        },
+        "objects": {
+          "description": "Several objects to run the same assertions for.",
+          "items": {
+            "allOf": [
+              {
+                "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+              },
+              {
+                "pattern": "^[^\\s]{2,256}$"
+              }
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*#[^:#@\\*\\s]{1,50}$"
+            },
+            {
+              "allOf": [
+                {
+                  "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+                },
+                {
+                  "pattern": "^[^\\s]{2,256}$"
+                }
+              ]
+            },
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:\\*$"
+            }
+          ],
+          "description": "The user.",
+          "type": "string"
+        },
+        "users": {
+          "description": "Several users to run the same assertions for.",
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*#[^:#@\\*\\s]{1,50}$"
+              },
+              {
+                "allOf": [
+                  {
+                    "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+                  },
+                  {
+                    "pattern": "^[^\\s]{2,256}$"
+                  }
+                ]
+              },
+              {
+                "pattern": "^[^:#@\\*\\s]{1,254}:\\*$"
+              }
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "assertions"
+      ],
+      "type": "object"
+    },
+    "modelTestListObjects": {
+      "additionalProperties": false,
+      "properties": {
+        "assertions": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "The expected objects for each relation.",
+          "type": "object"
+        },
+        "context": {
+          "description": "The context used to evaluate conditions.",
+          "type": "object"
+        },
+        "type": {
+          "description": "The object type.",
+          "pattern": "^[^:#@\\*\\s]{1,254}$",
+          "type": "string"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*#[^:#@\\*\\s]{1,50}$"
+            },
+            {
+              "allOf": [
+                {
+                  "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+                },
+                {
+                  "pattern": "^[^\\s]{2,256}$"
+                }
+              ]
+            },
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:\\*$"
+            }
+          ],
+          "description": "The user.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user",
+        "type",
+        "assertions"
+      ],
+      "type": "object"
+    },
+    "modelTestListUsers": {
+      "additionalProperties": false,
+      "properties": {
+        "assertions": {
+          "additionalProperties": {
+            "$ref": "#/definitions/modelTestListUsersAssertion"
+          },
+          "description": "The expected users for each relation.",
+          "type": "object"
+        },
+        "context": {
+          "description": "The context used to evaluate conditions.",
+          "type": "object"
+        },
+        "object": {
+          "allOf": [
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+            },
+            {
+              "pattern": "^[^\\s]{2,256}$"
+            }
+          ],
+          "description": "The object.",
+          "type": "string"
+        },
+        "user_filter": {
+          "description": "The types of users to list.",
+          "items": {
+            "$ref": "#/definitions/userTypeFilter"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "object",
+        "user_filter",
+        "assertions"
+      ],
+      "type": "object"
+    },
+    "modelTestListUsersAssertion": {
+      "additionalProperties": false,
+      "properties": {
+        "users": {
+          "description": "The expected users.",
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*#[^:#@\\*\\s]{1,50}$"
+              },
+              {
+                "allOf": [
+                  {
+                    "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+                  },
+                  {
+                    "pattern": "^[^\\s]{2,256}$"
+                  }
+                ]
+              },
+              {
+                "pattern": "^[^:#@\\*\\s]{1,254}:\\*$"
+              }
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "relationshipCondition": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "description": "The context stored with the tuple.",
+          "type": "object"
+        },
+        "name": {
+          "description": "The condition name.",
+          "pattern": "^[^\\*\\s]{1,50}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "tupleKey": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "$ref": "#/definitions/relationshipCondition",
+          "description": "The condition the tuple is written with."
+        },
+        "object": {
+          "allOf": [
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+            },
+            {
+              "pattern": "^[^\\s]{2,256}$"
+            }
+          ],
+          "description": "The object, e.g. document:roadmap.",
+          "type": "string"
+        },
+        "relation": {
+          "description": "The relation.",
+          "pattern": "^[^:#@\\*\\s]{1,50}$",
+          "type": "string"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*#[^:#@\\*\\s]{1,50}$"
+            },
+            {
+              "allOf": [
+                {
+                  "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+                },
+                {
+                  "pattern": "^[^\\s]{2,256}$"
+                }
+              ]
+            },
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:\\*$"
+            }
+          ],
+          "description": "The user, e.g. user:anne, group:eng#member or user:*.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user",
+        "relation",
+        "object"
+      ],
+      "type": "object"
+    },
+    "userTypeFilter": {
+      "additionalProperties": false,
+      "properties": {
+        "relation": {
+          "description": "The relation, to list usersets of the type.",
+          "pattern": "^[^:#@\\*\\s]{1,50}$",
+          "type": "string"
+        },
+        "type": {
+          "description": "The user type.",
+          "pattern": "^[^:#@\\*\\s]{1,254}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "A store file (.fga.yaml) as used by `fga model test` and `fga store import`. Generated from pkg/go/storefile by pkg/go/internal/cmd/schemagen, do not edit by hand.",
+  "properties": {
+    "model": {
+      "description": "The authorization model, takes precedence over model_file.",
+      "type": "string"
+    },
+    "model_file": {
+      "description": "The path of the authorization model file.",
+      "type": "string"
+    },
+    "name": {
+      "description": "The store name.",
+      "type": "string"
+    },
+    "tests": {
+      "description": "The tests to run against the store.",
+      "items": {
+        "$ref": "#/definitions/modelTest"
+      },
+      "type": "array"
+    },
+    "tuple_file": {
+      "description": "The path of a tuple file.",
+      "type": "string"
+    },
+    "tuple_files": {
+      "description": "The paths of several tuple files.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "tuples": {
+      "description": "The tuples to write to the store.",
+      "items": {
+        "$ref": "#/definitions/tupleKey"
+      },
+      "type": "array"
+    }
+  },
+  "title": "OpenFGA store file",
+  "type": "object"
+}

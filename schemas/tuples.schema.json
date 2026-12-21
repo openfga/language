@@ -1,0 +1,84 @@
+{
+  "$id": "https://raw.githubusercontent.com/openfga/language/main/schemas/tuples.schema.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "relationshipCondition": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "description": "The context stored with the tuple.",
+          "type": "object"
+        },
+        "name": {
+          "description": "The condition name.",
+          "pattern": "^[^\\*\\s]{1,50}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "tupleKey": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "$ref": "#/definitions/relationshipCondition",
+          "description": "The condition the tuple is written with."
+        },
+        "object": {
+          "allOf": [
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+            },
+            {
+              "pattern": "^[^\\s]{2,256}$"
+            }
+          ],
+          "description": "The object, e.g. document:roadmap.",
+          "type": "string"
+        },
+        "relation": {
+          "description": "The relation.",
+          "pattern": "^[^:#@\\*\\s]{1,50}$",
+          "type": "string"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*#[^:#@\\*\\s]{1,50}$"
+            },
+            {
+              "allOf": [
+                {
+                  "pattern": "^[^:#@\\*\\s]{1,254}:[^#:\\s*][a-zA-Z0-9_|*@.+/\\-]*$"
+                },
+                {
+                  "pattern": "^[^\\s]{2,256}$"
+                }
+              ]
+            },
+            {
+              "pattern": "^[^:#@\\*\\s]{1,254}:\\*$"
+            }
+          ],
+          "description": "The user, e.g. user:anne, group:eng#member or user:*.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user",
+        "relation",
+        "object"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "A list of relationship tuples, as read by `fga tuple write --file` and the `tuples` and `tuple_file` fields of a store file. Generated from pkg/go/storefile by pkg/go/internal/cmd/schemagen, do not edit by hand.",
+  "items": {
+    "$ref": "#/definitions/tupleKey"
+  },
+  "title": "OpenFGA tuples file",
+  "type": "array"
+}

@@ -23,10 +23,9 @@ func NewWeightedAuthorizationModelGraphBuilder() *WeightedAuthorizationModelGrap
 
 // Build builds the weighted graph for model.
 func (wgb *WeightedAuthorizationModelGraphBuilder) Build(ctx context.Context, model *openfgav1.AuthorizationModel) (*WeightedAuthorizationModelGraph, error) {
-	cc := newCtxChecker(ctx)
 	wb := NewWeightedAuthorizationModelGraph()
 
-	if err := wgb.parseModel(cc, wb, model); err != nil {
+	if err := wgb.parseModel(ctx, wb, model); err != nil {
 		return nil, err
 	}
 
@@ -38,7 +37,7 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) Build(ctx context.Context, mo
 }
 
 // parseModel adds the nodes and edges of model to wb, without weights.
-func (wgb *WeightedAuthorizationModelGraphBuilder) parseModel(cc *ctxChecker, wb *WeightedAuthorizationModelGraph, model *openfgav1.AuthorizationModel) error {
+func (wgb *WeightedAuthorizationModelGraphBuilder) parseModel(ctx context.Context, wb *WeightedAuthorizationModelGraph, model *openfgav1.AuthorizationModel) error {
 	// sort types by name to guarantee stable output
 	sortedTypeDefs := make([]*openfgav1.TypeDefinition, len(model.GetTypeDefinitions()))
 	copy(sortedTypeDefs, model.GetTypeDefinitions())
@@ -47,9 +46,11 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseModel(cc *ctxChecker, wb
 		return cmp.Compare(a.GetType(), b.GetType())
 	})
 
-	for _, typeDef := range sortedTypeDefs {
-		if err := cc.step(); err != nil {
-			return err
+	for i, typeDef := range sortedTypeDefs {
+		if i%ctxCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 		}
 		wb.GetOrAddNode(typeDef.GetType(), typeDef.GetType(), SpecificType)
 
@@ -70,7 +71,7 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseModel(cc *ctxChecker, wb
 			// model always produces the same operator labels no matter how many times the
 			// weighted graph is regenerated.
 			operatorIndex := 0
-			err := wgb.parseRewrite(cc, wb, parentNode, model, rewrite, typeDef, relation, &operatorIndex)
+			err := wgb.parseRewrite(ctx, wb, parentNode, model, rewrite, typeDef, relation, &operatorIndex)
 			if err != nil {
 				return err
 			}
@@ -80,10 +81,7 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseModel(cc *ctxChecker, wb
 	return nil
 }
 
-func (wgb *WeightedAuthorizationModelGraphBuilder) parseRewrite(cc *ctxChecker, wg *WeightedAuthorizationModelGraph, parentNode *WeightedAuthorizationModelNode, model *openfgav1.AuthorizationModel, rewrite *openfgav1.Userset, typeDef *openfgav1.TypeDefinition, relation string, operatorIndex *int) error {
-	if err := cc.step(); err != nil {
-		return err
-	}
+func (wgb *WeightedAuthorizationModelGraphBuilder) parseRewrite(ctx context.Context, wg *WeightedAuthorizationModelGraph, parentNode *WeightedAuthorizationModelNode, model *openfgav1.AuthorizationModel, rewrite *openfgav1.Userset, typeDef *openfgav1.TypeDefinition, relation string, operatorIndex *int) error {
 	var operator string
 	parentNodeName := fmt.Sprintf("%s#%s", typeDef.GetType(), relation)
 
@@ -91,12 +89,12 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseRewrite(cc *ctxChecker, 
 
 	switch rw := rewrite.GetUserset().(type) {
 	case *openfgav1.Userset_This:
-		return wgb.parseThis(cc, wg, parentNode, typeDef, relation, parentNodeName)
+		return wgb.parseThis(ctx, wg, parentNode, typeDef, relation, parentNodeName)
 	case *openfgav1.Userset_ComputedUserset:
 		wgb.parseComputed(wg, parentNode, typeDef, rw.ComputedUserset.GetRelation(), parentNodeName)
 		return nil
 	case *openfgav1.Userset_TupleToUserset:
-		return wgb.parseTupleToUserset(cc, wg, parentNode, model, typeDef, rw.TupleToUserset, parentNodeName)
+		return wgb.parseTupleToUserset(ctx, wg, parentNode, model, typeDef, rw.TupleToUserset, parentNodeName)
 	case *openfgav1.Userset_Union:
 		operator = UnionOperator
 		children = rw.Union.GetChild()
@@ -125,10 +123,15 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseRewrite(cc *ctxChecker, 
 	// add one edge "relation" -> "operation that defined the operator"
 	// Note: if this is a composition of operators, operationNode will be nil and this edge won't be added.
 	wg.AddEdge(parentNode.GetUniqueLabel(), operatorNodeName, RewriteEdge, parentNodeName, "", nil)
-	for _, child := range children {
+	for i, child := range children {
+		if i%ctxCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
 		// recurse depth-first; the shared operatorIndex pointer keeps incrementing so
 		// every operator node in this relation gets a unique, order-stable index.
-		err := wgb.parseRewrite(cc, wg, operatorNode, model, child, typeDef, relation, operatorIndex)
+		err := wgb.parseRewrite(ctx, wg, operatorNode, model, child, typeDef, relation, operatorIndex)
 		if err != nil {
 			return err
 		}
@@ -136,7 +139,7 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseRewrite(cc *ctxChecker, 
 	return nil
 }
 
-func (wgb *WeightedAuthorizationModelGraphBuilder) parseTupleToUserset(cc *ctxChecker, wg *WeightedAuthorizationModelGraph, parentNode *WeightedAuthorizationModelNode, model *openfgav1.AuthorizationModel, typeDef *openfgav1.TypeDefinition, rewrite *openfgav1.TupleToUserset, parentRelationName string) error {
+func (wgb *WeightedAuthorizationModelGraphBuilder) parseTupleToUserset(ctx context.Context, wg *WeightedAuthorizationModelGraph, parentNode *WeightedAuthorizationModelNode, model *openfgav1.AuthorizationModel, typeDef *openfgav1.TypeDefinition, rewrite *openfgav1.TupleToUserset, parentRelationName string) error {
 	// e.g. define viewer: admin from parent
 	// "parent" is the tupleset
 	tuplesetRelation := rewrite.GetTupleset().GetRelation()
@@ -163,9 +166,11 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseTupleToUserset(cc *ctxCh
 		node = logicalNode
 	}
 
-	for _, relatedType := range directlyRelated {
-		if err := cc.step(); err != nil {
-			return err
+	for i, relatedType := range directlyRelated {
+		if i%ctxCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 		}
 		tuplesetType := relatedType.GetType()
 
@@ -207,7 +212,7 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseComputed(wg *WeightedAut
 	wg.AddEdge(parentNode.uniqueLabel, newNode.uniqueLabel, nodeType, parentRelationName, "", nil)
 }
 
-func (wgb *WeightedAuthorizationModelGraphBuilder) parseThis(cc *ctxChecker, wg *WeightedAuthorizationModelGraph, parentNode *WeightedAuthorizationModelNode, typeDef *openfgav1.TypeDefinition, relation string, parentRelationName string) error {
+func (wgb *WeightedAuthorizationModelGraphBuilder) parseThis(ctx context.Context, wg *WeightedAuthorizationModelGraph, parentNode *WeightedAuthorizationModelNode, typeDef *openfgav1.TypeDefinition, relation string, parentRelationName string) error {
 	var directlyRelated []*openfgav1.RelationReference
 
 	if relationMetadata, ok := typeDef.GetMetadata().GetRelations()[relation]; ok {
@@ -226,9 +231,11 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseThis(cc *ctxChecker, wg 
 	if !ok {
 		return fmt.Errorf("%w: parent relation node %s not found", ErrInvalidModel, parentRelationName)
 	}
-	for _, directlyRelatedDef := range directlyRelated {
-		if err := cc.step(); err != nil {
-			return err
+	for i, directlyRelatedDef := range directlyRelated {
+		if i%ctxCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 		}
 		label, nodeType := classifyRelationReference(directlyRelatedDef)
 		if label == "" {

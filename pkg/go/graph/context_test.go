@@ -101,7 +101,7 @@ func TestAssignWeightsCancelled(t *testing.T) {
 	// Build the graph without weights, then check that the weight phase stops on its own.
 	wg := NewWeightedAuthorizationModelGraph()
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	require.NoError(t, wgb.parseModel(newCtxChecker(context.Background()), wg, model))
+	require.NoError(t, wgb.parseModel(context.Background(), wg, model))
 
 	err := wg.AssignWeights(cancelledContext())
 	require.ErrorIs(t, err, context.Canceled)

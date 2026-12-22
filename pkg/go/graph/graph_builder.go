@@ -26,7 +26,7 @@ type AuthorizationModelGraphBuilder struct {
 // By default, the graph is drawn from bottom to top (i.e. terminal types have outgoing edges and no incoming edges).
 // Conditions are not encoded in the graph.
 func NewAuthorizationModelGraph(ctx context.Context, model *openfgav1.AuthorizationModel) (*AuthorizationModelGraph, error) {
-	res, ids, err := parseModel(newCtxChecker(ctx), model)
+	res, ids, err := parseModel(ctx, model)
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +34,7 @@ func NewAuthorizationModelGraph(ctx context.Context, model *openfgav1.Authorizat
 	return &AuthorizationModelGraph{res, DrawingDirectionListObjects, ids}, nil
 }
 
-func parseModel(cc *ctxChecker, model *openfgav1.AuthorizationModel) (*multi.DirectedGraph, NodeLabelsToIDs, error) {
+func parseModel(ctx context.Context, model *openfgav1.AuthorizationModel) (*multi.DirectedGraph, NodeLabelsToIDs, error) {
 	graphBuilder := &AuthorizationModelGraphBuilder{
 		multi.NewDirectedGraph(), map[string]int64{},
 	}
@@ -47,9 +47,11 @@ func parseModel(cc *ctxChecker, model *openfgav1.AuthorizationModel) (*multi.Dir
 		return cmp.Compare(a.GetType(), b.GetType())
 	})
 
-	for _, typeDef := range sortedTypeDefs {
-		if err := cc.step(); err != nil {
-			return nil, nil, err
+	for i, typeDef := range sortedTypeDefs {
+		if i%ctxCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, nil, err
+			}
 		}
 		graphBuilder.getOrAddNode(typeDef.GetType(), typeDef.GetType(), SpecificType)
 
@@ -65,7 +67,7 @@ func parseModel(cc *ctxChecker, model *openfgav1.AuthorizationModel) (*multi.Dir
 			uniqueLabel := fmt.Sprintf("%s#%s", typeDef.GetType(), relation)
 			parentNode := graphBuilder.getOrAddNode(uniqueLabel, uniqueLabel, SpecificTypeAndRelation)
 			rewrite := typeDef.GetRelations()[relation]
-			if err := checkRewrite(cc, graphBuilder, parentNode, model, rewrite, typeDef, relation); err != nil {
+			if err := checkRewrite(ctx, graphBuilder, parentNode, model, rewrite, typeDef, relation); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -79,24 +81,20 @@ func parseModel(cc *ctxChecker, model *openfgav1.AuthorizationModel) (*multi.Dir
 	return nil, nil, fmt.Errorf("%w: could not cast to directed graph", ErrBuildingGraph)
 }
 
-func checkRewrite(cc *ctxChecker, graphBuilder *AuthorizationModelGraphBuilder, parentNode *AuthorizationModelNode, model *openfgav1.AuthorizationModel, rewrite *openfgav1.Userset, typeDef *openfgav1.TypeDefinition, relation string) error {
-	if err := cc.step(); err != nil {
-		return err
-	}
-
+func checkRewrite(ctx context.Context, graphBuilder *AuthorizationModelGraphBuilder, parentNode *AuthorizationModelNode, model *openfgav1.AuthorizationModel, rewrite *openfgav1.Userset, typeDef *openfgav1.TypeDefinition, relation string) error {
 	var operator string
 
 	var children []*openfgav1.Userset
 
 	switch rw := rewrite.GetUserset().(type) {
 	case *openfgav1.Userset_This:
-		return parseThis(cc, graphBuilder, parentNode, typeDef, relation)
+		return parseThis(ctx, graphBuilder, parentNode, typeDef, relation)
 	case *openfgav1.Userset_ComputedUserset:
 		parseComputed(graphBuilder, parentNode, typeDef, rw.ComputedUserset.GetRelation())
 
 		return nil
 	case *openfgav1.Userset_TupleToUserset:
-		return parseTupleToUserset(cc, graphBuilder, parentNode, model, typeDef, rw.TupleToUserset)
+		return parseTupleToUserset(ctx, graphBuilder, parentNode, model, typeDef, rw.TupleToUserset)
 	case *openfgav1.Userset_Union:
 		operator = UnionOperator
 		children = rw.Union.GetChild()
@@ -119,8 +117,13 @@ func checkRewrite(cc *ctxChecker, graphBuilder *AuthorizationModelGraphBuilder, 
 	// add one edge "operator" -> "relation that defined the operator"
 	// Note: if this is a composition of operators, operationNode will be nil and this edge won't be added.
 	graphBuilder.AddEdge(operatorNodeParent, parentNode, RewriteEdge, "", nil)
-	for _, child := range children {
-		if err := checkRewrite(cc, graphBuilder, operatorNodeParent, model, child, typeDef, relation); err != nil {
+	for i, child := range children {
+		if i%ctxCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		if err := checkRewrite(ctx, graphBuilder, operatorNodeParent, model, child, typeDef, relation); err != nil {
 			return err
 		}
 	}
@@ -155,16 +158,18 @@ func classifyRelationReference(ref *openfgav1.RelationReference) (label string, 
 	}
 }
 
-func parseThis(cc *ctxChecker, graphBuilder *AuthorizationModelGraphBuilder, parentNode graph.Node, typeDef *openfgav1.TypeDefinition, relation string) error {
+func parseThis(ctx context.Context, graphBuilder *AuthorizationModelGraphBuilder, parentNode graph.Node, typeDef *openfgav1.TypeDefinition, relation string) error {
 	directlyRelated := make([]*openfgav1.RelationReference, 0)
 
 	if relationMetadata, ok := typeDef.GetMetadata().GetRelations()[relation]; ok {
 		directlyRelated = relationMetadata.GetDirectlyRelatedUserTypes()
 	}
 
-	for _, directlyRelatedDef := range directlyRelated {
-		if err := cc.step(); err != nil {
-			return err
+	for i, directlyRelatedDef := range directlyRelated {
+		if i%ctxCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 		}
 		label, nodeType := classifyRelationReference(directlyRelatedDef)
 		if label == "" {
@@ -195,7 +200,7 @@ func parseComputed(graphBuilder *AuthorizationModelGraphBuilder, parentNode *Aut
 	graphBuilder.AddEdge(newNode, parentNode, nodeType, "", nil)
 }
 
-func parseTupleToUserset(cc *ctxChecker, graphBuilder *AuthorizationModelGraphBuilder, parentNode graph.Node, model *openfgav1.AuthorizationModel, typeDef *openfgav1.TypeDefinition, rewrite *openfgav1.TupleToUserset) error {
+func parseTupleToUserset(ctx context.Context, graphBuilder *AuthorizationModelGraphBuilder, parentNode graph.Node, model *openfgav1.AuthorizationModel, typeDef *openfgav1.TypeDefinition, rewrite *openfgav1.TupleToUserset) error {
 	// e.g. define viewer: admin from parent
 	// "parent" is the tupleset
 	tuplesetRelation := rewrite.GetTupleset().GetRelation()
@@ -208,9 +213,11 @@ func parseTupleToUserset(cc *ctxChecker, graphBuilder *AuthorizationModelGraphBu
 		directlyRelated = relationMetadata.GetDirectlyRelatedUserTypes()
 	}
 
-	for _, relatedType := range directlyRelated {
-		if err := cc.step(); err != nil {
-			return err
+	for i, relatedType := range directlyRelated {
+		if i%ctxCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 		}
 		tuplesetType := relatedType.GetType()
 

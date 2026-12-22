@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -130,7 +131,7 @@ condition xcond(x: string) {
 }`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Equal(t, 1, graph.nodes["directs-user#direct"].weights["user"])
@@ -405,7 +406,7 @@ func TestInvalidGraphNoRelationDefined(t *testing.T) {
 `
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	_, err := wgb.Build(authorizationModel)
+	_, err := wgb.Build(context.Background(), authorizationModel)
 	require.ErrorIs(t, err, ErrInvalidModel)
 }
 
@@ -422,7 +423,7 @@ func TestInvalidGraphTupleCycleWithExclusion(t *testing.T) {
 `
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	_, err := wgb.Build(authorizationModel)
+	_, err := wgb.Build(context.Background(), authorizationModel)
 	require.ErrorIs(t, err, ErrContrainstTupleCycle)
 }
 
@@ -441,7 +442,7 @@ func TestInvalidGraphTupleCycleWithExclusionCase2(t *testing.T) {
 `
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	_, err := wgb.Build(authorizationModel)
+	_, err := wgb.Build(context.Background(), authorizationModel)
 	require.ErrorIs(t, err, ErrContrainstTupleCycle)
 }
 
@@ -458,7 +459,7 @@ func TestInvalidGraphModelCycle(t *testing.T) {
 `
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	_, err := wgb.Build(authorizationModel)
+	_, err := wgb.Build(context.Background(), authorizationModel)
 	require.ErrorIs(t, err, ErrModelCycle)
 }
 
@@ -482,7 +483,7 @@ func TestValidGraphModel(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 	require.Equal(t, 3, graph.nodes["job#can_read"].weights["user"])
 	butnotNode := graph.edges["job#cannot_read"][0].to
@@ -512,7 +513,7 @@ func TestCompleteWeightedGraphWithExclusion(t *testing.T) {
 `
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 		require.Len(t, graph.nodes["role#allowed"].weights, 3)
 		require.Equal(t, Infinite, graph.nodes["role#allowed"].weights["user"])
@@ -554,7 +555,7 @@ func TestCompleteWeightedGraphWithExclusion(t *testing.T) {
 `
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 		require.Len(t, graph.nodes["role#allowed"].weights, 3)
 		require.Equal(t, Infinite, graph.nodes["role#allowed"].weights["user"])
@@ -596,7 +597,7 @@ func TestCompleteWeightedGraphWithExclusion(t *testing.T) {
 `
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 		require.Len(t, graph.nodes["role#allowed"].weights, 2)
 		require.Equal(t, Infinite, graph.nodes["role#allowed"].weights["user"])
@@ -644,7 +645,7 @@ func TestValidConditionalGraphModel(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 	require.Len(t, graph.nodes, 13)
 	require.Len(t, graph.edges, 9)
@@ -767,7 +768,7 @@ func TestGraphConstructionOrderedExclusion(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 15)
@@ -839,7 +840,7 @@ func TestGraphConstructionOrderedExclusionWithLogicalTTU(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 16)
@@ -884,7 +885,7 @@ func TestGraphConstructionDirectAssignation(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 3)
@@ -920,7 +921,7 @@ func TestMixingTerminalTypesInIntersection(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	_, err := wgb.Build(authorizationModel)
+	_, err := wgb.Build(context.Background(), authorizationModel)
 	require.ErrorContains(t, err, "invalid model: not all paths return the same type for the node group#member:intersection:0")
 }
 
@@ -946,7 +947,7 @@ func TestGraphConstructionMultipleUsersetWithoutOrder(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 16)
@@ -1021,7 +1022,7 @@ func TestGraphConstructionSuperNestedCycles(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 7)
@@ -1081,7 +1082,7 @@ func TestGraphConstructionAlgebraicWithNestedCycles(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 11)
@@ -1156,7 +1157,7 @@ func TestGraphConstructionRecursioncWithNestedCycles(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 11)
@@ -1225,7 +1226,7 @@ func TestGraphConstructionWildcardAssignation(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 4)
@@ -1249,7 +1250,7 @@ func TestGraphConstructionDirectAssignmentWildardAndType(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 4)
@@ -1278,7 +1279,7 @@ func TestGraphConstructionDirectAssignmentWithUsersets(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 5)
@@ -1304,7 +1305,7 @@ func TestGraphConstructionDirectAssignmentWithUsersetRecursive(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 3)
@@ -1332,7 +1333,7 @@ func TestGraphConstructionDirectAssignmentWithConditions(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 3)
@@ -1360,7 +1361,7 @@ func TestGraphConstructioComputedRelation(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 4)
@@ -1391,7 +1392,7 @@ func TestGraphConstructioComputedWithCycle(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	_, err := wgb.Build(authorizationModel)
+	_, err := wgb.Build(context.Background(), authorizationModel)
 	require.ErrorIs(t, err, ErrModelCycle)
 }
 
@@ -1411,7 +1412,7 @@ func TestGraphConstructionTTU(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 6)
@@ -1446,7 +1447,7 @@ func TestGraphConstructionTTUConditional(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 6)
@@ -1486,7 +1487,7 @@ func TestGraphConstructionUsersetConditional(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 5)
@@ -1517,7 +1518,7 @@ func TestGraphConstructionTTURecursive(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 5)
@@ -1559,7 +1560,7 @@ func TestGraphConstructionTTUWithTwoParents(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 8)
@@ -1598,7 +1599,7 @@ func TestGraphConstructionInvalidTTU(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	_, err := wgb.Build(authorizationModel)
+	_, err := wgb.Build(context.Background(), authorizationModel)
 	require.ErrorIs(t, err, ErrInvalidModel)
 }
 
@@ -1618,7 +1619,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 		  `
 			authorizationModel := language.MustTransformDSLToProto(model)
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			graph, err := wgb.Build(authorizationModel)
+			graph, err := wgb.Build(context.Background(), authorizationModel)
 			require.NoError(t, err)
 
 			require.Len(t, graph.nodes, 6)
@@ -1659,7 +1660,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 		  `
 			authorizationModel := language.MustTransformDSLToProto(model)
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			graph, err := wgb.Build(authorizationModel)
+			graph, err := wgb.Build(context.Background(), authorizationModel)
 			require.NoError(t, err)
 
 			require.Len(t, graph.nodes, 7)
@@ -1684,7 +1685,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		require.Len(t, graph.nodes, 8)
@@ -1709,7 +1710,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 			authorizationModel := language.MustTransformDSLToProto(model)
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			graph, err := wgb.Build(authorizationModel)
+			graph, err := wgb.Build(context.Background(), authorizationModel)
 			require.NoError(t, err)
 
 			require.Len(t, graph.nodes, 8)
@@ -1732,7 +1733,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 			authorizationModel := language.MustTransformDSLToProto(model)
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			graph, err := wgb.Build(authorizationModel)
+			graph, err := wgb.Build(context.Background(), authorizationModel)
 			require.NoError(t, err)
 
 			require.Len(t, graph.nodes, 8)
@@ -1759,7 +1760,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 			authorizationModel := language.MustTransformDSLToProto(model)
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			graph, err := wgb.Build(authorizationModel)
+			graph, err := wgb.Build(context.Background(), authorizationModel)
 			require.NoError(t, err)
 
 			require.Len(t, graph.nodes, 8)
@@ -1782,7 +1783,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 			authorizationModel := language.MustTransformDSLToProto(model)
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			graph, err := wgb.Build(authorizationModel)
+			graph, err := wgb.Build(context.Background(), authorizationModel)
 			require.NoError(t, err)
 
 			require.Len(t, graph.nodes, 8)
@@ -1808,7 +1809,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		require.Len(t, graph.nodes, 8)
@@ -1833,7 +1834,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		require.Len(t, graph.nodes, 8)
@@ -1858,7 +1859,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		require.Len(t, graph.nodes, 9)
@@ -1883,7 +1884,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		require.Len(t, graph.nodes, 11)
@@ -1908,7 +1909,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 			authorizationModel := language.MustTransformDSLToProto(model)
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			_, err := wgb.Build(authorizationModel)
+			_, err := wgb.Build(context.Background(), authorizationModel)
 			require.ErrorContains(t, err, "invalid model: not all paths return the same type for the node document#viewer:intersection:0")
 		})
 		t.Run("without_direct_types", func(t *testing.T) {
@@ -1928,7 +1929,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 
 			authorizationModel := language.MustTransformDSLToProto(model)
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			_, err := wgb.Build(authorizationModel)
+			_, err := wgb.Build(context.Background(), authorizationModel)
 			require.ErrorContains(t, err, "invalid model: not all paths return the same type for the node document#viewer:intersection:0")
 		})
 	})
@@ -1950,7 +1951,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 			  `
 			authorizationModel := language.MustTransformDSLToProto(model)
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			graph, err := wgb.Build(authorizationModel)
+			graph, err := wgb.Build(context.Background(), authorizationModel)
 			require.NoError(t, err)
 
 			require.Len(t, graph.nodes, 9)
@@ -1975,7 +1976,7 @@ func TestGraphConstructionIntersection(t *testing.T) {
 			  `
 			authorizationModel := language.MustTransformDSLToProto(model)
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			graph, err := wgb.Build(authorizationModel)
+			graph, err := wgb.Build(context.Background(), authorizationModel)
 			require.NoError(t, err)
 
 			require.Len(t, graph.nodes, 9)
@@ -1999,7 +2000,7 @@ func TestGraphConstructionIntersectionWithType(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 5)
@@ -2036,7 +2037,7 @@ func TestGraphConstructionNestedIntersection(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 9)
@@ -2087,7 +2088,7 @@ func TestGraphConstructionNestedUnion(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 9)
@@ -2166,7 +2167,7 @@ func TestGraphConstructionMultigraph(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 8)
@@ -2208,7 +2209,7 @@ func TestGraphConstructionExclusion(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 6)
@@ -2247,7 +2248,7 @@ func TestGraphConstructionExclusionWithType(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 5)
@@ -2286,7 +2287,7 @@ func TestGraphConstructionMixedAlg(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Len(t, graph.nodes, 9)
@@ -2365,7 +2366,7 @@ func TestGraphConstructionInvalidModelCycle(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	_, err := wgb.Build(authorizationModel)
+	_, err := wgb.Build(context.Background(), authorizationModel)
 	require.ErrorIs(t, err, ErrModelCycle)
 }
 
@@ -2384,7 +2385,7 @@ func TestGraphConstructionInvalidModelCycle2(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	_, err := wgb.Build(authorizationModel)
+	_, err := wgb.Build(context.Background(), authorizationModel)
 	require.ErrorIs(t, err, ErrModelCycle)
 }
 
@@ -2404,7 +2405,7 @@ func TestGraphConstructionInvalidModelCycle3(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	_, err := wgb.Build(authorizationModel)
+	_, err := wgb.Build(context.Background(), authorizationModel)
 	require.ErrorIs(t, err, ErrModelCycle)
 }
 
@@ -2422,7 +2423,7 @@ func TestGraphConstructionTupleCycles(t *testing.T) {
 		`
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		for _, node := range graph.nodes {
@@ -2451,7 +2452,7 @@ func TestGraphConstructionTupleCycles(t *testing.T) {
 
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		require.Len(t, graph.nodes, 4)
@@ -2495,7 +2496,7 @@ func TestGraphConstructionTupleCycles(t *testing.T) {
 		`
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		require.Len(t, graph.nodes, 6)
@@ -2528,7 +2529,7 @@ func TestGraphConstructionTupleCycles(t *testing.T) {
 		`
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		require.Len(t, graph.nodes, 3)
@@ -2553,7 +2554,7 @@ func TestGraphConstructionTupleCycles(t *testing.T) {
 		`
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		require.Len(t, graph.nodes, 5)
@@ -2593,7 +2594,7 @@ func TestGraphConstructionTupleCycles(t *testing.T) {
 
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		var unionNodeID string
@@ -2628,7 +2629,7 @@ func TestGraphConstructionTupleCycles(t *testing.T) {
 
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 
 		var unionNodeID string
@@ -2685,9 +2686,9 @@ func TestGraphConstructionDeterministicOperatorNodeLabels(t *testing.T) {
 	// The operator node unique labels must be deterministic: the same model must
 	// produce exactly the same operator identifiers no matter how many times the
 	// weighted graph is regenerated.
-	firstGraph, err := NewWeightedAuthorizationModelGraphBuilder().Build(authorizationModel)
+	firstGraph, err := NewWeightedAuthorizationModelGraphBuilder().Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
-	secondGraph, err := NewWeightedAuthorizationModelGraphBuilder().Build(authorizationModel)
+	secondGraph, err := NewWeightedAuthorizationModelGraphBuilder().Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	firstLabels := operatorNodeLabels(firstGraph)
@@ -2742,9 +2743,9 @@ func TestGraphConstructionDeterministicOperatorNodeLabelsAcrossRelations(t *test
 	authorizationModel := language.MustTransformDSLToProto(model)
 
 	// Regenerate the weighted graph twice; every operator node label must be identical.
-	firstGraph, err := NewWeightedAuthorizationModelGraphBuilder().Build(authorizationModel)
+	firstGraph, err := NewWeightedAuthorizationModelGraphBuilder().Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
-	secondGraph, err := NewWeightedAuthorizationModelGraphBuilder().Build(authorizationModel)
+	secondGraph, err := NewWeightedAuthorizationModelGraphBuilder().Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 
 	require.Equal(t, operatorNodeLabels(firstGraph), operatorNodeLabels(secondGraph),
@@ -2821,7 +2822,7 @@ func TestRecursionThroughComputedTupleCycle(t *testing.T) {
 `
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 
 	// The graph builds cleanly. The cycle member -> ... -> member is a *valid*
 	// recursive/tuple cycle (it is reached through a TTU edge and a userset
@@ -2934,7 +2935,7 @@ func TestRecursionWithTwoIndependentTTUBranches(t *testing.T) {
 `
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 
 	// Builds cleanly — same reasoning as Model 1: user is directly reachable and
 	// the cycles are closed by TTU edges, so they are valid recursive cycles.
@@ -2994,12 +2995,12 @@ func TestWeightedParseThisMalformedRelationReference(t *testing.T) {
 	t.Parallel()
 
 	testCases := map[string]struct {
-		model                  *openfgav1.AuthorizationModel
-		expectUserNode         bool
-		expectGroupNode        bool
+		model                   *openfgav1.AuthorizationModel
+		expectUserNode          bool
+		expectGroupNode         bool
 		expectBogusUserHashNode bool // whether a "user#" node exists
-		userInDirectAssigns    bool
-		groupInDirectAssigns   bool
+		userInDirectAssigns     bool
+		groupInDirectAssigns    bool
 	}{
 		`empty_relation_in_oneof_creates_concrete_type_not_bogus_userset`: {
 			model: &openfgav1.AuthorizationModel{
@@ -3107,7 +3108,7 @@ func TestWeightedParseThisMalformedRelationReference(t *testing.T) {
 							Relations: map[string]*openfgav1.RelationMetadata{
 								"viewer": {
 									DirectlyRelatedUserTypes: []*openfgav1.RelationReference{
-										{Type: "user"}, // Valid entry
+										{Type: "user"},       // Valid entry
 										{Type: "user:admin"}, // Invalid: contains colon, should be skipped
 									},
 								},
@@ -3162,7 +3163,7 @@ func TestWeightedParseThisMalformedRelationReference(t *testing.T) {
 			t.Parallel()
 
 			wgb := NewWeightedAuthorizationModelGraphBuilder()
-			graph, err := wgb.Build(testCase.model)
+			graph, err := wgb.Build(context.Background(), testCase.model)
 			require.NoError(t, err)
 			require.NotNil(t, graph)
 

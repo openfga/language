@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -71,7 +72,7 @@ rankdir=TB
 			t.Parallel()
 
 			model := language.MustTransformDSLToProto(testCase.model)
-			graph, err := NewAuthorizationModelGraph(model)
+			graph, err := NewAuthorizationModelGraph(context.Background(), model)
 			require.NoError(t, err)
 			reversedGraph, err := graph.Reversed()
 			require.NoError(t, err)
@@ -95,7 +96,7 @@ func TestGetDrawingDirection(t *testing.T) {
 				type company
 					relations
 						define member: [user]`)
-	graph, err := NewAuthorizationModelGraph(model)
+	graph, err := NewAuthorizationModelGraph(context.Background(), model)
 	require.NoError(t, err)
 	require.Equal(t, DrawingDirectionListObjects, graph.GetDrawingDirection())
 	reversedGraph, err := graph.Reversed()
@@ -121,7 +122,7 @@ func TestGetNodeByLabel(t *testing.T) {
 					relations
 						define active_member: approved_member from owner
 						define owner: [company, group]`)
-	graph, err := NewAuthorizationModelGraph(model)
+	graph, err := NewAuthorizationModelGraph(context.Background(), model)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -178,7 +179,7 @@ func TestGetNodeTypes(t *testing.T) {
 						define intersectionRelation: wildcard and direct
 						define unionRelation: wildcard or direct
 						define differenceRelation: wildcard but not direct`)
-	graph, err := NewAuthorizationModelGraph(model)
+	graph, err := NewAuthorizationModelGraph(context.Background(), model)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -734,7 +735,7 @@ type folder
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			model := language.MustTransformDSLToProto(test.model)
-			graph, err := NewAuthorizationModelGraph(model)
+			graph, err := NewAuthorizationModelGraph(context.Background(), model)
 			require.NoError(t, err)
 
 			for _, test := range test.pathTests {

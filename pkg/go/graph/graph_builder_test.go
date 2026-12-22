@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -1093,7 +1094,7 @@ rankdir=BT
 			t.Parallel()
 
 			model := language.MustTransformDSLToProto(testCase.model)
-			graph, err := NewAuthorizationModelGraph(model)
+			graph, err := NewAuthorizationModelGraph(context.Background(), model)
 			require.NoError(t, err)
 
 			actualDOT := graph.GetDOT()
@@ -1170,7 +1171,7 @@ func TestGetDOTRepresentation_2(t *testing.T) {
 				t.Skip("empty")
 			}
 			model := language.MustTransformDSLToProto(test.model)
-			graph, err := NewAuthorizationModelGraph(model)
+			graph, err := NewAuthorizationModelGraph(context.Background(), model)
 			require.NoError(t, err)
 
 			actualDOT := graph.GetDOT()
@@ -1345,10 +1346,10 @@ func TestParseThisMalformedRelationReference(t *testing.T) {
 					},
 				},
 			},
-			expectPanic:      false, // no panic, but curNode must not leak across loop iterations
-			expectedUserNode: true,
-			expectedGroupNode: true, // group node must exist; cond1 must be on group edge not user
-			expectedUserEdgeCond: []string{""}, // user edge should have no condition
+			expectPanic:           false, // no panic, but curNode must not leak across loop iterations
+			expectedUserNode:      true,
+			expectedGroupNode:     true,              // group node must exist; cond1 must be on group edge not user
+			expectedUserEdgeCond:  []string{""},      // user edge should have no condition
 			expectedGroupEdgeCond: []string{"cond1"}, // group edge must have cond1; not merged onto user
 		},
 	}
@@ -1360,12 +1361,12 @@ func TestParseThisMalformedRelationReference(t *testing.T) {
 			if testCase.expectPanic {
 				// Test verifies parseThis handles degenerate RelationReference without panic
 				require.NotPanics(t, func() {
-					graph, err := NewAuthorizationModelGraph(testCase.model)
+					graph, err := NewAuthorizationModelGraph(context.Background(), testCase.model)
 					require.NoError(t, err)
 					require.NotNil(t, graph)
 				})
 			} else {
-				graph, err := NewAuthorizationModelGraph(testCase.model)
+				graph, err := NewAuthorizationModelGraph(context.Background(), testCase.model)
 				require.NoError(t, err)
 				require.NotNil(t, graph)
 

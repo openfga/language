@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -218,7 +219,7 @@ func (wg *WeightedAuthorizationModelGraph) GetDirectEdgeForUserType(node *Weight
 }
 
 // AssignWeights assigns weights to all the edges and nodes of the graph.
-func (wg *WeightedAuthorizationModelGraph) AssignWeights() error {
+func (wg *WeightedAuthorizationModelGraph) AssignWeights(ctx context.Context) error {
 	visited := make(map[string]bool)
 	ancestorPath := make([]*WeightedAuthorizationModelEdge, 0)
 	tupleCycleDependencies := make(map[string][]*WeightedAuthorizationModelEdge)
@@ -234,7 +235,7 @@ func (wg *WeightedAuthorizationModelGraph) AssignWeights() error {
 			continue
 		}
 
-		tupleCyles, err := wg.calculateNodeWeight(nodeID, visited, ancestorPath, tupleCycleDependencies)
+		tupleCyles, err := wg.calculateNodeWeight(ctx, nodeID, visited, ancestorPath, tupleCycleDependencies)
 		if err != nil {
 			return err
 		}
@@ -436,7 +437,7 @@ func (wg *WeightedAuthorizationModelGraph) addWildcardToEdge(wildcardType string
 }
 
 // Calculate the weight of the node based on the weights of the edges that are connected to the node.
-func (wg *WeightedAuthorizationModelGraph) calculateNodeWeight(nodeID string, visited map[string]bool, ancestorPath []*WeightedAuthorizationModelEdge, tupleCycleDependencies map[string][]*WeightedAuthorizationModelEdge) ([]string, error) {
+func (wg *WeightedAuthorizationModelGraph) calculateNodeWeight(ctx context.Context, nodeID string, visited map[string]bool, ancestorPath []*WeightedAuthorizationModelEdge, tupleCycleDependencies map[string][]*WeightedAuthorizationModelEdge) ([]string, error) {
 	tupleCycles := make([]string, 0)
 
 	if visited[nodeID] {
@@ -451,6 +452,9 @@ func (wg *WeightedAuthorizationModelGraph) calculateNodeWeight(nodeID string, vi
 	visited[nodeID] = true
 
 	for _, edge := range wg.edges[nodeID] {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if len(edge.weights) != 0 {
 			continue
 		}
@@ -466,7 +470,7 @@ func (wg *WeightedAuthorizationModelGraph) calculateNodeWeight(nodeID string, vi
 			continue
 		}
 
-		tcycle, err := wg.calculateEdgeWeight(edge, ancestorPath, visited, tupleCycleDependencies)
+		tcycle, err := wg.calculateEdgeWeight(ctx, edge, ancestorPath, visited, tupleCycleDependencies)
 		wg.calculateEdgeWildcards(edge)
 		wg.addEdgeWildcardsToNode(nodeID, edge)
 		if err != nil {
@@ -487,7 +491,7 @@ func (wg *WeightedAuthorizationModelGraph) calculateNodeWeight(nodeID string, vi
 }
 
 // Calculate the weight of the edge based on the type of edge and the weight of the node that is connected to.
-func (wg *WeightedAuthorizationModelGraph) calculateEdgeWeight(edge *WeightedAuthorizationModelEdge, ancestorPath []*WeightedAuthorizationModelEdge, visited map[string]bool, tupleCycleDependencies map[string][]*WeightedAuthorizationModelEdge) ([]string, error) {
+func (wg *WeightedAuthorizationModelGraph) calculateEdgeWeight(ctx context.Context, edge *WeightedAuthorizationModelEdge, ancestorPath []*WeightedAuthorizationModelEdge, visited map[string]bool, tupleCycleDependencies map[string][]*WeightedAuthorizationModelEdge) ([]string, error) {
 	// if it is a recursive edge, we need to set the weight to infinite and add the edge to the tuple cycle dependencies
 	if edge.from.uniqueLabel == edge.to.uniqueLabel {
 		edge.weights = make(map[string]int)
@@ -499,7 +503,7 @@ func (wg *WeightedAuthorizationModelGraph) calculateEdgeWeight(edge *WeightedAut
 
 	// calculate the weight of the node that is connected to the edge
 	ancestorPath = append(ancestorPath, edge)
-	tupleCycle, err := wg.calculateNodeWeight(edge.to.uniqueLabel, visited, ancestorPath, tupleCycleDependencies)
+	tupleCycle, err := wg.calculateNodeWeight(ctx, edge.to.uniqueLabel, visited, ancestorPath, tupleCycleDependencies)
 	if err != nil {
 		return tupleCycle, err
 	}

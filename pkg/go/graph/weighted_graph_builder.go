@@ -46,11 +46,9 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseModel(ctx context.Contex
 		return cmp.Compare(a.GetType(), b.GetType())
 	})
 
-	for i, typeDef := range sortedTypeDefs {
-		if i%ctxCheckInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
+	for _, typeDef := range sortedTypeDefs {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		wb.GetOrAddNode(typeDef.GetType(), typeDef.GetType(), SpecificType)
 
@@ -123,11 +121,9 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseRewrite(ctx context.Cont
 	// add one edge "relation" -> "operation that defined the operator"
 	// Note: if this is a composition of operators, operationNode will be nil and this edge won't be added.
 	wg.AddEdge(parentNode.GetUniqueLabel(), operatorNodeName, RewriteEdge, parentNodeName, "", nil)
-	for i, child := range children {
-		if i%ctxCheckInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
+	for _, child := range children {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		// recurse depth-first; the shared operatorIndex pointer keeps incrementing so
 		// every operator node in this relation gets a unique, order-stable index.
@@ -166,11 +162,9 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseTupleToUserset(ctx conte
 		node = logicalNode
 	}
 
-	for i, relatedType := range directlyRelated {
-		if i%ctxCheckInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
+	for _, relatedType := range directlyRelated {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		tuplesetType := relatedType.GetType()
 
@@ -231,11 +225,9 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseThis(ctx context.Context
 	if !ok {
 		return fmt.Errorf("%w: parent relation node %s not found", ErrInvalidModel, parentRelationName)
 	}
-	for i, directlyRelatedDef := range directlyRelated {
-		if i%ctxCheckInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
+	for _, directlyRelatedDef := range directlyRelated {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		label, nodeType := classifyRelationReference(directlyRelatedDef)
 		if label == "" {

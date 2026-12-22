@@ -451,11 +451,9 @@ func (wg *WeightedAuthorizationModelGraph) calculateNodeWeight(ctx context.Conte
 
 	visited[nodeID] = true
 
-	for i, edge := range wg.edges[nodeID] {
-		if i%ctxCheckInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
+	for _, edge := range wg.edges[nodeID] {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 		if len(edge.weights) != 0 {
 			continue

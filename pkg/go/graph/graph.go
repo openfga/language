@@ -16,9 +16,6 @@ var (
 	ErrQueryingGraph = errors.New("cannot query graph")
 )
 
-// ctxCheckInterval is how many loop iterations pass between context checks while building a graph.
-const ctxCheckInterval = 1024
-
 type DrawingDirection bool
 
 const (

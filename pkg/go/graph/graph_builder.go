@@ -47,11 +47,9 @@ func parseModel(ctx context.Context, model *openfgav1.AuthorizationModel) (*mult
 		return cmp.Compare(a.GetType(), b.GetType())
 	})
 
-	for i, typeDef := range sortedTypeDefs {
-		if i%ctxCheckInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return nil, nil, err
-			}
+	for _, typeDef := range sortedTypeDefs {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
 		}
 		graphBuilder.getOrAddNode(typeDef.GetType(), typeDef.GetType(), SpecificType)
 
@@ -117,11 +115,9 @@ func checkRewrite(ctx context.Context, graphBuilder *AuthorizationModelGraphBuil
 	// add one edge "operator" -> "relation that defined the operator"
 	// Note: if this is a composition of operators, operationNode will be nil and this edge won't be added.
 	graphBuilder.AddEdge(operatorNodeParent, parentNode, RewriteEdge, "", nil)
-	for i, child := range children {
-		if i%ctxCheckInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
+	for _, child := range children {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		if err := checkRewrite(ctx, graphBuilder, operatorNodeParent, model, child, typeDef, relation); err != nil {
 			return err
@@ -165,11 +161,9 @@ func parseThis(ctx context.Context, graphBuilder *AuthorizationModelGraphBuilder
 		directlyRelated = relationMetadata.GetDirectlyRelatedUserTypes()
 	}
 
-	for i, directlyRelatedDef := range directlyRelated {
-		if i%ctxCheckInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
+	for _, directlyRelatedDef := range directlyRelated {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		label, nodeType := classifyRelationReference(directlyRelatedDef)
 		if label == "" {
@@ -213,11 +207,9 @@ func parseTupleToUserset(ctx context.Context, graphBuilder *AuthorizationModelGr
 		directlyRelated = relationMetadata.GetDirectlyRelatedUserTypes()
 	}
 
-	for i, relatedType := range directlyRelated {
-		if i%ctxCheckInterval == 0 {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
+	for _, relatedType := range directlyRelated {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		tuplesetType := relatedType.GetType()
 

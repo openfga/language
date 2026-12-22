@@ -2,6 +2,7 @@ package dev.openfga.language.validation;
 
 import dev.openfga.language.errors.*;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -27,22 +28,159 @@ class ValidationErrorsBuilder {
 
         if (lines != null && lineIndex >= 0 && lineIndex < lines.length) {
             var rawLine = lines[lineIndex];
-            var regex = Pattern.compile("\\b" + symbol + "\\b");
             var wordIdx = 0;
-            var matcher = regex.matcher(rawLine);
-            if (matcher.find()) {
-                wordIdx = matcher.start();
+            var width = symbol.length();
+
+            var words = wordsSpan(rawLine, symbol);
+            if (words != null) {
+                wordIdx = words[0];
+                width = words[1] - words[0];
+            } else {
+                wordIdx = wordIndex(rawLine, symbol);
             }
 
             if (wordResolver != null) {
                 wordIdx = wordResolver.resolve(wordIdx, rawLine, symbol);
+                width = symbol.length();
             }
 
             properties.setLine(new StartEnd(lineIndex, lineIndex));
-            properties.setColumn(new StartEnd(wordIdx, wordIdx + symbol.length()));
+            properties.setColumn(new StartEnd(wordIdx, wordIdx + width));
         }
 
         return properties;
+    }
+
+    /**
+     * Whether the character at {@code index} of {@code line} can be part of a name: IDENTIFIER allows letters, digits,
+     * {@code _} and {@code -}, and EXTENDED_IDENTIFIER adds {@code .} and {@code /} (OpenFGALexer.g4). Go's
+     * {@code utils.IsNameByte} uses the same set. An index outside the line is not a name character.
+     */
+    private static boolean isNameChar(String line, int index) {
+        if (index < 0 || index >= line.length()) {
+            return false;
+        }
+
+        var c = line.charAt(index);
+        return (c >= 'a' && c <= 'z')
+                || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9')
+                || c == '_'
+                || c == '-'
+                || c == '.'
+                || c == '/';
+    }
+
+    /**
+     * Whether the character at {@code index} of {@code line} separates tokens within a DSL line: a space, tab or form
+     * feed, as the lexer's WHITESPACE allows.
+     */
+    private static boolean isInlineSpace(String line, int index) {
+        if (index < 0 || index >= line.length()) {
+            return false;
+        }
+
+        var c = line.charAt(index);
+        return c == ' ' || c == '\t' || c == '\f';
+    }
+
+    /**
+     * Returns where symbol starts on rawLine, preferring a match that is not part of a longer name, so {@code view} is
+     * found on its own rather than inside {@code viewer} or {@code can-view}. With no such match it falls back to the
+     * first occurrence anywhere, and to 0 when symbol is absent. A symbol that does not begin and end with a name
+     * character, such as {@code user:*}, is looked up as a plain substring. Go's {@code wordIndex} does the same.
+     */
+    private static int wordIndex(String rawLine, String symbol) {
+        if (symbol.isEmpty()) {
+            return 0;
+        }
+
+        if (isNameChar(symbol, 0) && isNameChar(symbol, symbol.length() - 1)) {
+            for (var pos = rawLine.indexOf(symbol); pos >= 0; pos = rawLine.indexOf(symbol, pos + 1)) {
+                if (!isNameChar(rawLine, pos - 1) && !isNameChar(rawLine, pos + symbol.length())) {
+                    return pos;
+                }
+            }
+        }
+
+        return Math.max(rawLine.indexOf(symbol), 0);
+    }
+
+    /**
+     * Finds a symbol of several words, such as {@code owner from parent}. It is written with single spaces, but its
+     * words may be separated by any run of spaces, tabs or form feeds in the source, so they are matched across such
+     * runs and the match spans them as written. As in {@link #wordIndex}, the match is not part of a longer name.
+     * Returns the start and end of the match, or null for a single word or no match. Go's {@code wordsSpan} does the
+     * same.
+     */
+    private static int[] wordsSpan(String rawLine, String symbol) {
+        var words =
+                Arrays.stream(symbol.split(" ")).filter(word -> !word.isEmpty()).toArray(String[]::new);
+        if (words.length < 2) {
+            return null;
+        }
+
+        for (var start = rawLine.indexOf(words[0]); start >= 0; start = rawLine.indexOf(words[0], start + 1)) {
+            var end = wordsEnd(rawLine, start, words);
+            if (end >= 0) {
+                return new int[] {start, end};
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Returns where words end on rawLine when they start at start, each separated from the next by at least one space,
+     * tab or form feed, or -1 when they do not match there.
+     */
+    private static int wordsEnd(String rawLine, int start, String[] words) {
+        var first = words[0];
+        var last = words[words.length - 1];
+        if (isNameChar(first, 0) && isNameChar(rawLine, start - 1)) {
+            return -1;
+        }
+
+        var end = start + first.length();
+        for (var i = 1; i < words.length; i++) {
+            var gap = end;
+            while (isInlineSpace(rawLine, gap)) {
+                gap++;
+            }
+
+            if (gap == end || !rawLine.startsWith(words[i], gap)) {
+                return -1;
+            }
+
+            end = gap + words[i].length();
+        }
+
+        if (isNameChar(last, last.length() - 1) && isNameChar(rawLine, end)) {
+            return -1;
+        }
+
+        return end;
+    }
+
+    /**
+     * Finds a type restriction's symbol after the relation's {@code :}, so it marks the restriction rather than a
+     * relation key sharing its name. Returns -1 for a line with no {@code :}. Go's {@code atRestriction} does the
+     * same.
+     */
+    private static int restrictionIndex(String rawLine, String symbol) {
+        var colon = rawLine.indexOf(':');
+        return colon < 0 ? -1 : colon + 1 + wordIndex(rawLine.substring(colon + 1), symbol);
+    }
+
+    /**
+     * Finds symbol as the operand of a {@code from} clause. The {@code from} keyword stands on its own, after the
+     * start of the line or a space, tab or form feed, so a {@code from} inside a name such as {@code from_parent} is
+     * not taken for it, and the operand is the whole name after it. Returns -1 when no clause has it.
+     */
+    private static int fromClauseOperandIndex(String rawLine, String symbol) {
+        var matcher = Pattern.compile("(?:^|[ \\t\\f])from[ \\t\\f]+(" + Pattern.quote(symbol) + ")(?![A-Za-z0-9_./-])")
+                .matcher(rawLine);
+        return matcher.find() ? matcher.start(1) : -1;
     }
 
     public void raiseSchemaVersionRequired(int lineIndex, String symbol) {
@@ -120,10 +258,10 @@ class ValidationErrorsBuilder {
 
     public void raiseInvalidType(int lineIndex, String symbol, String typeName) {
         var message = "`" + typeName + "` is not a valid type.";
-        var errorProperties = buildErrorProperties(message, lineIndex, symbol, (wordIdx, rawLine, type) -> {
-            // Split line at definition as InvalidType should mark the value, not the key
-            var splitLine = rawLine.split(":");
-            return splitLine[0].length() + splitLine[1].indexOf(typeName) + 1;
+        var errorProperties = buildErrorProperties(message, lineIndex, symbol, (wordIdx, rawLine, value) -> {
+            // InvalidType should mark the value, not the key
+            var restriction = restrictionIndex(rawLine, value);
+            return restriction >= 0 ? restriction : wordIdx;
         });
         var metadata = new ValidationMetadata(symbol, ValidationError.InvalidType);
         errors.add(new ModelValidationSingleError(errorProperties, metadata));
@@ -172,9 +310,8 @@ class ValidationErrorsBuilder {
     public void raiseTupleUsersetRequiresDirect(int lineIndex, String symbol) {
         var message = "`" + symbol + "` relation used inside from allows only direct relation.";
         var errorProperties = buildErrorProperties(message, lineIndex, symbol, (wordIndex, rawLine, value) -> {
-            var clauseStartsAt = rawLine.indexOf("from") + "from".length();
-            wordIndex = clauseStartsAt + rawLine.substring(clauseStartsAt).indexOf(value);
-            return wordIndex;
+            var operand = fromClauseOperandIndex(rawLine, value);
+            return operand >= 0 ? operand : wordIndex;
         });
         var metadata = new ValidationMetadata(symbol, ValidationError.TuplesetNotDirect);
         errors.add(new ModelValidationSingleError(errorProperties, metadata));

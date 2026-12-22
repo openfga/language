@@ -3,6 +3,8 @@ package dev.openfga.language.errors;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 public enum ValidationError {
+    /** @deprecated Not reported: schema 1.0 models are rejected with {@link #SchemaVersionUnsupported}. */
+    @Deprecated
     AllowedTypesNotValidOnSchema1_0("allowed-type-not-valid-on-schema-1_0"),
     AssignableRelationsMustHaveType("assignable-relation-must-have-type"),
     ConditionNotDefined("condition-not-defined"),
@@ -15,6 +17,8 @@ public enum ValidationError {
     InvalidType("invalid-type"),
     MissingDefinition("missing-definition"),
     RelationNoEntrypoint("relation-no-entry-point"),
+    /** @deprecated Not reported: schema 1.0 models are rejected with {@link #SchemaVersionUnsupported}. */
+    @Deprecated
     RequireSchema1_0("allowed-type-schema-10"),
     ReservedRelationKeywords("reserved-relation-keywords"),
     ReservedTypeKeywords("reserved-type-keywords"),

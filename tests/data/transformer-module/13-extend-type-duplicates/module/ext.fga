@@ -1,0 +1,7 @@
+module ext
+
+extend type document
+  relations
+    define viewer: owner or owner
+    define editor: owner but not owner
+    define commenter: [user, user]

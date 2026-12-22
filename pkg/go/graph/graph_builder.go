@@ -62,6 +62,9 @@ func parseModel(ctx context.Context, model *openfgav1.AuthorizationModel) (*mult
 		slices.Sort(sortedRelations)
 
 		for _, relation := range sortedRelations {
+			if err := ctx.Err(); err != nil {
+				return nil, nil, err
+			}
 			uniqueLabel := fmt.Sprintf("%s#%s", typeDef.GetType(), relation)
 			parentNode := graphBuilder.getOrAddNode(uniqueLabel, uniqueLabel, SpecificTypeAndRelation)
 			rewrite := typeDef.GetRelations()[relation]

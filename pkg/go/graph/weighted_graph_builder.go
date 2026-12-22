@@ -61,6 +61,9 @@ func (wgb *WeightedAuthorizationModelGraphBuilder) parseModel(ctx context.Contex
 		slices.Sort(sortedRelations)
 
 		for _, relation := range sortedRelations {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			uniqueLabel := typeDef.GetType() + "#" + relation
 			parentNode := wb.GetOrAddNode(uniqueLabel, uniqueLabel, SpecificTypeAndRelation)
 			rewrite := typeDef.GetRelations()[relation]

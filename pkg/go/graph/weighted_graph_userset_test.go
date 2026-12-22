@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -38,7 +39,7 @@ func TestUsersetWeightDirect(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 	weight, ok := graph.GetEdgeWeight(graph.edges["permission#assignee"][0], "role#assignee")
 	require.True(t, ok)
@@ -109,7 +110,7 @@ func TestUsersetWeightRecursivePath(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 	weight, ok := graph.GetNodeWeight(graph.nodes["job#can_read"], "role#assignee")
 	require.True(t, ok)
@@ -177,7 +178,7 @@ func TestUsersetWeightTupleCyclePath(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 	weight, ok := graph.GetNodeWeight(graph.nodes["job#can_read"], "role#assignee")
 	require.True(t, ok)
@@ -241,7 +242,7 @@ func TestUsersetWeightDependsOnRecursive(t *testing.T) {
 	`
 	authorizationModel := language.MustTransformDSLToProto(model)
 	wgb := NewWeightedAuthorizationModelGraphBuilder()
-	graph, err := wgb.Build(authorizationModel)
+	graph, err := wgb.Build(context.Background(), authorizationModel)
 	require.NoError(t, err)
 	weight, ok := graph.GetNodeWeight(graph.nodes["job#can_read"], "role#assignee")
 	require.True(t, ok)

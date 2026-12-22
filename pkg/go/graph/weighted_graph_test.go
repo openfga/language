@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"math"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func TestValidWeight1OneTerminalType(t *testing.T) {
 	graph.AddEdge("state-can_apply-but", "state-approved_member", ComputedEdge, "state-can_apply", "", nil)
 	graph.AddEdge("state-can_apply-but", "state-can_view", ComputedEdge, "state-can_apply", "", nil)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, 1, graph.nodes["state-can_view"].weights["user"])
 	require.Equal(t, 1, graph.nodes["state-member"].weights["user"])
@@ -124,7 +125,7 @@ func TestInvalidWeight1WithAndModelCycle(t *testing.T) {
 	require.Empty(t, graph.nodes["state-owner-and"].wildcards)
 	require.Empty(t, graph.nodes["user"].wildcards)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.ErrorIs(t, err, ErrModelCycle)
 }
 
@@ -170,7 +171,7 @@ func TestValidWeight1MultipleTerminalTypes(t *testing.T) {
 	graph.AddEdge("state-can_apply-but", "state-approved_member", ComputedEdge, "state-can_apply", "", nil)
 	graph.AddEdge("state-can_apply-but", "state-can_view", ComputedEdge, "state-can_apply", "", nil)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, 1, graph.nodes["state-can_view"].weights["user"])
 	require.Equal(t, 1, graph.nodes["state-can_view"].weights["employee"])
@@ -240,7 +241,7 @@ func TestInvalidWeight1NotMatchingTerminalTypes(t *testing.T) {
 	graph.AddEdge("state-owner-and", "employee", DirectEdge, "state-owner", "", nil)
 	graph.AddEdge("state-approved_member", "user", DirectEdge, "state-approved_member", "", nil)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.ErrorIs(t, err, ErrInvalidModel)
 	require.True(t, strings.HasPrefix(err.Error(), "invalid model: not all paths return the same type for the node"))
 }
@@ -295,7 +296,7 @@ func TestValidWeight2TTUOneTerminalType(t *testing.T) {
 	graph.AddEdge("transition-can_apply-and", "state-can_view", TTUEdge, "transition-can_apply", "transition-start", nil)
 	graph.AddEdge("transition-can_apply-and", "state-can_view", TTUEdge, "transition-can_apply", "transition-end", nil)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, 1, graph.nodes["state-can_view"].weights["user"])
 	require.Equal(t, 1, graph.nodes["state-member"].weights["user"])
@@ -372,7 +373,7 @@ func TestValidWeight2UserSetOneTerminalType(t *testing.T) {
 	graph.AddEdge("transition-can_apply", "user", DirectEdge, "transition-can_apply", "", nil)
 	graph.AddEdge("transition-can_apply", "state-can_view", DirectEdge, "transition-can_apply", "", nil)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, 1, graph.nodes["state-can_view"].weights["user"])
 	require.Equal(t, 1, graph.nodes["state-member"].weights["user"])
@@ -446,7 +447,7 @@ func TestValidWeight2MultipleTerminalType(t *testing.T) {
 	graph.AddEdge("license-owner", "company", DirectEdge, "license-owner", "", nil)
 	graph.AddEdge("license-owner", "group", DirectEdge, "license-owner", "", nil)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, 1, graph.nodes["company-member"].weights["user"])
 	require.Equal(t, 1, graph.nodes["company-owner"].weights["user"])
@@ -499,7 +500,7 @@ func TestInvalidWeight2ModelCycle(t *testing.T) {
 	graph.AddEdge("company-approved_member-or", "company-member", DirectEdge, "company-approved_member", "", nil)
 	graph.AddEdge("company-approved_member-or", "company-owner", ComputedEdge, "company-approved_member", "", nil)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.ErrorIs(t, err, ErrModelCycle)
 }
 
@@ -532,7 +533,7 @@ func TestWeight2ButNotMistmatchType(t *testing.T) {
 	graph.AddEdge("company-can_execute-but", "company-executive", ComputedEdge, "company-can_execute", "", nil)
 	graph.AddEdge("company-can_execute-but", "company-approved_member", ComputedEdge, "company-can_execute", "", nil)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, 1, graph.nodes["company-member"].weights["user"])
 	require.Equal(t, 1, graph.nodes["company-executive"].weights["employee"])
@@ -583,7 +584,7 @@ func TestValidTupleCycle(t *testing.T) {
 	graph.AddEdge("document-rel5", "employee", DirectEdge, "document-rel5", "", nil)
 
 	Infinite := math.MaxInt32
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, Infinite, graph.nodes["document-rel1"].weights["user"])
 	require.Equal(t, Infinite, graph.nodes["document-rel1"].weights["employee"])
@@ -657,7 +658,7 @@ func TestInvalidTupleCycleWithInterceptionOfTerminalTypes(t *testing.T) {
 	graph.AddEdge("document-rel3", "document-rel5", ComputedEdge, "document-rel3", "", nil)
 	graph.AddEdge("document-rel5", "employee", DirectEdge, "document-rel5", "", nil)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.ErrorIs(t, err, ErrContrainstTupleCycle)
 }
 
@@ -705,7 +706,7 @@ func TestValidTupleCycleWithInterceptionNotInCycle(t *testing.T) {
 	graph.AddEdge("document-rel6", "employee", DirectEdge, "document-rel6", "", nil)
 
 	Infinite := math.MaxInt32
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, Infinite, graph.nodes["document-rel1"].weights["user"])
 	require.Equal(t, Infinite, graph.nodes["document-rel1-and"].weights["user"])
@@ -773,7 +774,7 @@ func TestValidRecursionUsersetAndTTU(t *testing.T) {
 	graph.AddEdge("document-rel3", "document-rel3", DirectEdge, "document-rel3", "", nil)
 
 	Infinite := math.MaxInt32
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, Infinite, graph.nodes["document-rel3"].weights["user"])
 	require.Equal(t, Infinite, graph.nodes["document-rel3"].weights["employee"])
@@ -843,7 +844,7 @@ func TestValidRecursionWithWeight3(t *testing.T) {
 	graph.AddEdge("group-max_owner", "group-max_owner", DirectEdge, "group-max_owner", "", nil)
 
 	Infinite := math.MaxInt32
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, 1, graph.nodes["state-can_view"].weights["user"])
 	require.Equal(t, 1, graph.nodes["state-member"].weights["user"])
@@ -1036,7 +1037,7 @@ func TestValidRecursionWithMultipleWeightsAndTypes(t *testing.T) {
 	graph.AddEdge("feature-can_access-and", "tier-subscriber", TTUEdge, "feature-can_access", "feature-associated_tier", nil)
 
 	Infinite := math.MaxInt32
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 
 	require.Equal(t, 1, graph.nodes["company-approved_member"].weights["user"])
@@ -1184,7 +1185,7 @@ func TestValidMixedRecursionWithTupleCycles(t *testing.T) {
 	graph.AddEdge("state-parent_member", "state-member", DirectEdge, "state-parent_member", "", nil)
 	graph.AddEdge("state-parent", "state", DirectEdge, "state-parent", "", nil)
 
-	err := graph.AssignWeights()
+	err := graph.AssignWeights(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, Infinite, graph.nodes["state-member"].weights["user"])
 	require.Equal(t, Infinite, graph.nodes["state-member-or"].weights["user"])
@@ -1377,7 +1378,7 @@ func TestDirectAssignsGraph(t *testing.T) {
 `
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 		parentNode, _ := graph.GetNodeByID("group#parent")
 		require.NotNil(t, parentNode)
@@ -1439,7 +1440,7 @@ func TestGetDirectEdgesAssignation(t *testing.T) {
 `
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 		parentNode, _ := graph.GetNodeByID("group#parent")
 		require.NotNil(t, parentNode)
@@ -1512,7 +1513,7 @@ func TestGetDirectEdgeForUserType(t *testing.T) {
 `
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 		parentNode, _ := graph.GetNodeByID("group#parent")
 		require.NotNil(t, parentNode)
@@ -1597,7 +1598,7 @@ func TestGetDirectEdgeForUserType(t *testing.T) {
 `
 		authorizationModel := language.MustTransformDSLToProto(model)
 		wgb := NewWeightedAuthorizationModelGraphBuilder()
-		graph, err := wgb.Build(authorizationModel)
+		graph, err := wgb.Build(context.Background(), authorizationModel)
 		require.NoError(t, err)
 		dEdge, ok := graph.GetDirectEdgeForUserType(nil, "group")
 		require.False(t, ok)

@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,7 +20,7 @@ func TestEdgeConditionedOn(t *testing.T) {
 			relations
 				define viewer: viewer from parent
 				define parent: [document, folder]`)
-	graph, err := NewAuthorizationModelGraph(model)
+	graph, err := NewAuthorizationModelGraph(context.Background(), model)
 	require.NoError(t, err)
 
 	relation, err := graph.GetNodeByLabel("document#viewer")

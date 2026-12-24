@@ -139,35 +139,78 @@ func TestARepeatedModelKeyKeepsItsLastValue(t *testing.T) {
 	}
 }
 
-// largeModel returns a model in the API's JSON form, with metadata, and relationsPerType
-// relations in each type: a direct relation, then aliases, unions and tuple-to-usersets
-// in turn.
-func largeModel(types, relationsPerType int) []byte {
+// benchmarkModel is a model shape that NewAliases and Resolve are benchmarked on.
+type benchmarkModel struct {
+	name                    string
+	types, relationsPerType int
+
+	// relation returns the userset of relation ri.
+	relation func(i int) map[string]any
+}
+
+var benchmarkModels = []benchmarkModel{
+	{"20 types x 10 relations", 20, 10, mixedRelation},
+	{"200 types x 40 relations", 200, 40, mixedRelation},
+	{"500 types x 100 relations", 500, 100, mixedRelation},
+	{"a chain of 1000 aliases", 1, 1000, chainRelation},
+	{"1000 aliases of one relation", 1, 1000, wideRelation},
+}
+
+func computedUserset(relation int) map[string]any {
+	return map[string]any{"computedUserset": map[string]any{"relation": fmt.Sprintf("r%d", relation)}}
+}
+
+// mixedRelation repeats a direct relation or tuple-to-userset, a chain of three aliases of
+// it, and a union with a computedUserset.
+func mixedRelation(i int) map[string]any {
+	switch {
+	case i == 0:
+		return map[string]any{"this": map[string]any{}}
+	case i%5 == 0:
+		return map[string]any{"tupleToUserset": map[string]any{
+			"tupleset":        map[string]any{"relation": "r0"},
+			"computedUserset": map[string]any{"relation": "r0"},
+		}}
+	case i%5 == 4:
+		return map[string]any{"union": map[string]any{"child": []any{
+			map[string]any{"this": map[string]any{}},
+			computedUserset(i - 1),
+		}}}
+	default:
+		return computedUserset(i - 1)
+	}
+}
+
+// chainRelation makes ri an alias of ri-1, so the last relation ends a chain through all.
+func chainRelation(i int) map[string]any {
+	if i == 0 {
+		return map[string]any{"this": map[string]any{}}
+	}
+
+	return computedUserset(i - 1)
+}
+
+// wideRelation makes every relation but r0 an alias of r0.
+func wideRelation(i int) map[string]any {
+	if i == 0 {
+		return map[string]any{"this": map[string]any{}}
+	}
+
+	return computedUserset(0)
+}
+
+// json returns the model in the API's JSON form, with metadata, and the relations r0, r1
+// and so on in the types type0, type1 and so on.
+func (m benchmarkModel) json() []byte {
 	definitions := []any{map[string]any{"type": "user"}}
 
-	for typeIndex := range types {
+	for typeIndex := range m.types {
 		relations := map[string]any{}
 		metadata := map[string]any{}
 
-		for i := range relationsPerType {
+		for i := range m.relationsPerType {
 			name := fmt.Sprintf("r%d", i)
-
-			switch {
-			case i == 0:
-				relations[name] = map[string]any{"this": map[string]any{}}
-			case i%3 == 1:
-				relations[name] = map[string]any{"computedUserset": map[string]any{"relation": fmt.Sprintf("r%d", i-1)}}
-			case i%3 == 2:
-				relations[name] = map[string]any{"union": map[string]any{"child": []any{
-					map[string]any{"this": map[string]any{}},
-					map[string]any{"computedUserset": map[string]any{"relation": "r0"}},
-				}}}
-			default:
-				relations[name] = map[string]any{"tupleToUserset": map[string]any{
-					"tupleset":        map[string]any{"relation": "r0"},
-					"computedUserset": map[string]any{"relation": "r0"},
-				}}
-			}
+			relations[name] = m.relation(i)
 
 			metadata[name] = map[string]any{"directly_related_user_types": []any{
 				map[string]any{"type": "user"},
@@ -191,10 +234,10 @@ func largeModel(types, relationsPerType int) []byte {
 }
 
 func BenchmarkNewAliases(b *testing.B) {
-	for _, size := range []struct{ types, relationsPerType int }{{20, 10}, {200, 40}} {
-		model := largeModel(size.types, size.relationsPerType)
+	for _, shape := range benchmarkModels {
+		model := shape.json()
 
-		b.Run(fmt.Sprintf("%d types x %d relations", size.types, size.relationsPerType), func(b *testing.B) {
+		b.Run(shape.name, func(b *testing.B) {
 			b.SetBytes(int64(len(model)))
 			b.ReportAllocs()
 

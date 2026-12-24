@@ -912,6 +912,48 @@ func BenchmarkResolve(b *testing.B) {
 	}
 }
 
+// benchmarkChecks returns count checks on a benchmark model. Every other user is a userset
+// on the same object, so its check follows the chain of the relation checked.
+func benchmarkChecks(shape benchmarkModel, count int) []equivalentchecks.Check {
+	checks := make([]equivalentchecks.Check, 0, count)
+
+	for i := range count {
+		object := fmt.Sprintf("type%d:%d", i%shape.types, i/shape.types%4)
+
+		user := fmt.Sprintf("user:%d", i/8)
+		if i%2 == 1 {
+			user = fmt.Sprintf("%s#r%d", object, i*13%shape.relationsPerType)
+		}
+
+		checks = append(checks, equivalentchecks.Check{
+			CorrelationID: fmt.Sprintf("c%d", i),
+			User:          user,
+			Relation:      fmt.Sprintf("r%d", shape.relationsPerType-1-i*7%shape.relationsPerType),
+			Object:        object,
+		})
+	}
+
+	return checks
+}
+
+func BenchmarkResolveOnLargeModels(b *testing.B) {
+	for _, shape := range benchmarkModels {
+		aliases := newAliases(b, string(shape.json()))
+
+		for _, count := range []int{50, 1000} {
+			checks := benchmarkChecks(shape, count)
+
+			b.Run(fmt.Sprintf("%s/%d checks", shape.name, count), func(b *testing.B) {
+				b.ReportAllocs()
+
+				for b.Loop() {
+					aliases.Resolve(checks)
+				}
+			})
+		}
+	}
+}
+
 func TestACheckWithMoreThan100ContextualTuplesIsSentAsIs(t *testing.T) {
 	t.Parallel()
 

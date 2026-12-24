@@ -8,7 +8,7 @@ require (
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/openfga/api/proto v0.0.0-20260928071936-c0650ce2169b
 	github.com/stretchr/testify v1.12.1
-	gonum.org/v1/gonum v0.17.0
+	gonum.org/v1/gonum v0.18.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
 )

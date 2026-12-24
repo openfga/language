@@ -52,8 +52,8 @@
 // type_definitions is missing (as in the response that wraps the model), null or empty, if
 // a type definition has no type, or if a field it reads has the wrong JSON type.
 //
-// NewAliases follows every chain of aliases once, and numbers the relations so that
-// whether a chain passes through a relation is two comparisons. So the work Resolve does
+// NewAliases walks each alias tree once and numbers its relations, so whether a chain
+// passes through a relation is two comparisons. So the work Resolve does
 // for a check doesn't depend on the size of the model or the length of a chain.
 //
 // [Aliases.Resolve] puts every check in exactly one group, and doesn't change its input.

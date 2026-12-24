@@ -24,9 +24,13 @@ type jsonObject map[string]json.RawMessage
 type typeDefinition struct {
 	name string
 
-	// aliasTargets maps each relation to the relation it aliases, or "" if it isn't an
-	// alias.
-	aliasTargets map[string]string
+	// relations are sorted by name.
+	relations []relationDefinition
+}
+
+// relationDefinition is a relation and the relation it aliases, or "" if it isn't an alias.
+type relationDefinition struct {
+	name, aliasOf string
 }
 
 // readTypeDefinitions reads the type definitions of a model in its JSON form.
@@ -80,19 +84,20 @@ func readTypeDefinition(definition jsonObject) (typeDefinition, error) {
 		return typeDefinition{}, err
 	}
 
-	aliasTargets := make(map[string]string, len(relations))
+	definitions := make([]relationDefinition, 0, len(relations))
 
-	// Sorted, so a model with several errors always reports the same one.
+	// Sorted, so a model with several errors always reports the same one, and the walk in
+	// resolveAliases always numbers relations the same way.
 	for _, relation := range slices.Sorted(maps.Keys(relations)) {
 		target, err := aliasTarget(relations[relation])
 		if err != nil {
 			return typeDefinition{}, fmt.Errorf("relations[%q]: %w", relation, err)
 		}
 
-		aliasTargets[relation] = target
+		definitions = append(definitions, relationDefinition{name: relation, aliasOf: target})
 	}
 
-	return typeDefinition{name: name, aliasTargets: aliasTargets}, nil
+	return typeDefinition{name: name, relations: definitions}, nil
 }
 
 // aliasTarget returns the relation an alias points to, or "" if the userset isn't a lone

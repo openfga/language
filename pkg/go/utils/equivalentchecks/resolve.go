@@ -230,12 +230,13 @@ func (a *Aliases) finalRelation(check *Check) (string, bool) {
 
 	userID, userRelation, isUserset := strings.Cut(userRest, "#")
 	if isUserset {
-		if _, known := userRelations[userRelation]; !known {
+		userset, known := userRelations[userRelation]
+		if !known {
 			return "", false
 		}
 
 		// The legacy Check algorithm can answer these differently (see the package docs).
-		if userType == objectType && userID == objectID && reaches(relations, check.Relation, userRelation) {
+		if userType == objectType && userID == objectID && reaches(asked, userset) {
 			return "", false
 		}
 	}

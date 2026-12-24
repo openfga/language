@@ -9,12 +9,13 @@ type Aliases struct {
 
 // relation is one relation of a type.
 type relation struct {
-	// aliasOf is the relation it aliases, or "" if it isn't an alias.
-	aliasOf string
-
 	// final is where its chain of aliases ends, or "" if the chain loops or points to a
 	// missing relation.
 	final string
+
+	// Following the aliases of a relation with a final relation reaches this one exactly
+	// when that relation's enter is in [enter, exit).
+	enter, exit int
 }
 
 // NewAliases reads the JSON of an AuthorizationModel object, not of a ReadAuthorizationModel
@@ -27,56 +28,62 @@ func NewAliases(modelJSON []byte) (*Aliases, error) {
 
 	types := make(map[string]map[string]relation, len(definitions))
 	for _, definition := range definitions {
-		types[definition.name] = resolveAliases(definition.aliasTargets)
+		types[definition.name] = resolveAliases(definition.relations)
 	}
 
 	return &Aliases{types: types}, nil
 }
 
-// resolveAliases works out the final relation of every relation of a type. Each relation
-// is followed once, so a long chain can't make this slow.
-func resolveAliases(aliasTargets map[string]string) map[string]relation {
-	const (
-		onChain = iota + 1
-		done
-	)
+// resolveAliases finds each relation's final relation and numbers a walk of each alias
+// tree, so reaches is two comparisons. It visits each relation twice and doesn't recurse.
+func resolveAliases(definitions []relationDefinition) map[string]relation {
+	relations := make(map[string]relation, len(definitions))
+	aliasedBy := map[string][]string{}
 
-	relations := make(map[string]relation, len(aliasTargets))
-	state := make(map[string]int, len(aliasTargets))
+	for _, definition := range definitions {
+		relations[definition.name] = relation{}
 
-	for name := range aliasTargets {
-		var chain []string
+		if definition.aliasOf != "" {
+			aliasedBy[definition.aliasOf] = append(aliasedBy[definition.aliasOf], definition.name)
+		}
+	}
 
-		final := ""
+	// A step enters a relation, or exits it once every relation aliasing it is numbered.
+	type step struct {
+		name  string
+		enter int
+		exit  bool
+	}
 
-		for current := name; ; {
-			target, exists := aliasTargets[current]
-			if !exists || state[current] == onChain {
-				// A missing relation or a loop: the chain has no final relation.
-				break
-			}
+	var stack []step
 
-			if state[current] == done {
-				final = relations[current].final
+	position := 0
 
-				break
-			}
-
-			chain = append(chain, current)
-			state[current] = onChain
-
-			if target == "" {
-				final = current
-
-				break
-			}
-
-			current = target
+	// Each tree starts at a relation that isn't an alias, so a chain that loops or points
+	// to a missing relation is in no tree and keeps no final relation.
+	for _, root := range definitions {
+		if root.aliasOf != "" {
+			continue
 		}
 
-		for _, link := range chain {
-			relations[link] = relation{aliasOf: aliasTargets[link], final: final}
-			state[link] = done
+		stack = append(stack, step{name: root.name})
+
+		for len(stack) > 0 {
+			top := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+
+			if top.exit {
+				relations[top.name] = relation{final: root.name, enter: top.enter, exit: position}
+
+				continue
+			}
+
+			stack = append(stack, step{name: top.name, enter: position, exit: true})
+			position++
+
+			for _, alias := range aliasedBy[top.name] {
+				stack = append(stack, step{name: alias})
+			}
 		}
 	}
 
@@ -84,13 +91,7 @@ func resolveAliases(aliasTargets map[string]string) map[string]relation {
 }
 
 // reaches reports whether following the aliases of from, from included, reaches target.
-// The walk ends because from must have a final relation.
-func reaches(relations map[string]relation, from, target string) bool {
-	for name := from; name != ""; name = relations[name].aliasOf {
-		if name == target {
-			return true
-		}
-	}
-
-	return false
+// From must have a final relation.
+func reaches(from, target relation) bool {
+	return target.enter <= from.enter && from.enter < target.exit
 }

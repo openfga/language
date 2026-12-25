@@ -435,15 +435,19 @@ type OpenFgaDslSyntaxErrorMetadata struct {
 	start, stop int
 }
 
+// OpenFgaDslSyntaxError is a single syntax error encountered while parsing a DSL model.
+//
+// Line is zero-based, counting from the first line of the model as line 0. Column is
+// ANTLR's zero-based character position in that line, counting from 0.
 type OpenFgaDslSyntaxError struct {
-	line, column int
-	msg          string
+	Line, Column int
+	Msg          string
 	metadata     *OpenFgaDslSyntaxErrorMetadata
 	e            antlr.RecognitionException //nolint:unused
 }
 
 func (err *OpenFgaDslSyntaxError) Error() string {
-	return fmt.Sprintf("syntax error at line=%d, column=%d: %s", err.line, err.column, err.msg)
+	return fmt.Sprintf("syntax error at line=%d, column=%d: %s", err.Line, err.Column, err.Msg)
 }
 
 type OpenFgaDslSyntaxMultipleError struct {
@@ -505,9 +509,9 @@ func (c *OpenFgaDslErrorListener) SyntaxError(
 	}
 
 	c.Errors.Errors = append(c.Errors.Errors, &OpenFgaDslSyntaxError{
-		line:     line - 1,
-		column:   column,
-		msg:      msg,
+		Line:     line - 1,
+		Column:   column,
+		Msg:      msg,
 		metadata: metadata,
 	})
 }

@@ -121,6 +121,30 @@ jsonString, _ := json.MarshalIndent(model, "", "  ")
 
 ```
 
+### Error handling
+
+A DSL model that fails to parse returns an `*transformer.OpenFgaDslSyntaxMultipleError`
+wrapping one `*transformer.OpenFgaDslSyntaxError` per syntax error. The individual errors
+expose their position and message, so callers can render them without parsing `Error()`:
+
+```go
+import (
+	"errors"
+
+	"github.com/openfga/language/pkg/go/transformer"
+)
+
+_, err := transformer.TransformDSLToProto(dslString)
+var syntaxErr *transformer.OpenFgaDslSyntaxError
+if errors.As(err, &syntaxErr) {
+	// Line and column are zero-based.
+	fmt.Printf("line %d, column %d: %s\n", syntaxErr.Line, syntaxErr.Column, syntaxErr.Msg)
+}
+```
+
+`Line` and `Column` are zero-based, matching the JavaScript package's syntax errors,
+and `Msg` is the parser's message. `Error()` still renders the full message.
+
 ### Validation
 
 Not yet implemented, but the [feature is in our issue backlog](https://github.com/openfga/language/issues/99).

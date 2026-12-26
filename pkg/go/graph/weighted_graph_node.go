@@ -25,6 +25,7 @@ type WeightedAuthorizationModelNode struct {
 	wildcards         []string // e.g. "user". This means that from this node there is a path to node user:*
 	recursiveRelation string
 	tupleCycle        bool
+	weightsResolved   bool
 	usersetWeights    sync.Map
 	directAssigns     []string // refers to the direct assignments that a node relation can have, this maps will allow to in o(1) know if a write is correct or a contextual tuple is correct
 }

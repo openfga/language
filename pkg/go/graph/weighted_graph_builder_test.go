@@ -462,6 +462,27 @@ func TestInvalidGraphModelCycle(t *testing.T) {
 	require.ErrorIs(t, err, ErrModelCycle)
 }
 
+func TestValidGraphRelationWithoutEntryPoint(t *testing.T) {
+	t.Parallel()
+	model := `
+	model
+	schema 1.1
+
+	type user
+
+	type folder
+	  relations
+	    define parent: [folder]
+	    define owner: owner from parent
+	    define viewer: [user] or owner
+`
+	authorizationModel := language.MustTransformDSLToProto(model)
+	wgb := NewWeightedAuthorizationModelGraphBuilder()
+	graph, err := wgb.Build(authorizationModel)
+	require.NoError(t, err)
+	require.Equal(t, map[string]int{"user": 1}, graph.nodes["folder#viewer"].weights)
+}
+
 func TestValidGraphModel(t *testing.T) {
 	t.Parallel()
 	model := `

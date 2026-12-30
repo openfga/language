@@ -137,8 +137,9 @@ func TransformModFile(data string) (*ModFile, error) { //nolint:cyclop
 
 				continue
 			}
-			// Decode URI components
-			decodedValue, err := url.QueryUnescape(file.Value)
+			// Decode URI components. A contents item is a file path and not a query
+			// string, so a `+` is kept as is instead of being decoded to a space.
+			decodedValue, err := url.PathUnescape(file.Value)
 			if err != nil {
 				errors.Errors = append(errors.Errors, &ModFileValidationError{
 					Msg:    "failed to decode path: " + file.Value,

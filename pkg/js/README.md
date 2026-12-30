@@ -149,6 +149,25 @@ try {
 
 ```
 
+### Equivalent checks
+
+Groups BatchCheck checks that are certain to get the same answer, for the SDKs' `mergeEquivalentChecks` option ([RFC](https://github.com/openfga/rfcs/blob/main/20261106-sdk-batch-check-merge-equivalent-checks.md)).
+
+`resolve` assumes checks shaped like `JSON.parse` output, and only catches common mistakes in a context, such as a class instance, `Date`, `undefined` or `NaN`, whose check then isn't merged. Unless your checks already are `JSON.parse` output, pass a `JSON.parse(JSON.stringify(checks))` copy and send that copy, as openfga/js-sdk does.
+
+```typescript
+import { equivalentChecks } from "@openfga/syntax-transformer";
+
+...
+
+// The authorization_model of a ReadAuthorizationModel response, not the response itself.
+const aliases = new equivalentChecks.Aliases(authorizationModel);
+
+// Send one check per group, built from checks[group.members[0]] with the group's relation and
+// correlationId, then copy its answer to every member.
+const groups = aliases.resolve(checks);
+```
+
 ## License
 
 This project is licensed under the Apache-2.0 license. See the [LICENSE](https://github.com/openfga/language/blob/main/LICENSE) file for more info.

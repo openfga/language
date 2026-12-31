@@ -1,6 +1,7 @@
 package transformer_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -71,4 +72,30 @@ func TestDSLToJSONTransformerForSyntaxErrorCases(t *testing.T) {
 			} //nolint:wsl
 		})
 	}
+}
+
+func TestDSLToJSONSyntaxErrorsExposePositionAndMessage(t *testing.T) {
+	t.Parallel()
+
+	// The error is on the second line, at the first column: `type` where `schema` is expected.
+	_, err := transformer.TransformDSLToJSON("model\ntype user")
+	require.Error(t, err)
+
+	var multi *transformer.OpenFgaDslSyntaxMultipleError
+	require.True(t, errors.As(err, &multi))
+
+	var syntaxErr *transformer.OpenFgaDslSyntaxError
+	for _, item := range multi.Unwrap() {
+		if errors.As(item, &syntaxErr) {
+			break
+		}
+	}
+	require.NotNil(t, syntaxErr, "expected a syntax error in %v", multi.Unwrap())
+
+	// Line and column are zero-based.
+	require.Equal(t, 1, syntaxErr.Line)
+	require.Equal(t, 0, syntaxErr.Column)
+	require.Equal(t, "mismatched input 'type' expecting 'schema'", syntaxErr.Msg)
+	// Error() keeps rendering the same message.
+	require.Equal(t, "syntax error at line=1, column=0: mismatched input 'type' expecting 'schema'", syntaxErr.Error())
 }

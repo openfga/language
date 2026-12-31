@@ -483,7 +483,11 @@ func (wg *WeightedAuthorizationModelGraph) calculateNodeWeight(nodeID string, vi
 		}
 	}
 
-	return wg.calculateNodeWeightFromTheEdges(nodeID, tupleCycleDependencies, tupleCycles)
+	tupleCycles, err := wg.calculateNodeWeightFromTheEdges(nodeID, tupleCycleDependencies, tupleCycles)
+	if err == nil {
+		wg.nodes[nodeID].weightsResolved = true
+	}
+	return tupleCycles, err
 }
 
 // Calculate the weight of the edge based on the type of edge and the weight of the node that is connected to.
@@ -506,6 +510,11 @@ func (wg *WeightedAuthorizationModelGraph) calculateEdgeWeight(edge *WeightedAut
 
 	// if the node that is connected to the edge does not have any weight, we need to check if is a tuple cycle or a model cycle
 	if len(edge.to.weights) == 0 {
+		// a resolved node with no terminal types is an empty branch, not a cycle
+		if edge.to.weightsResolved {
+			edge.weights = make(map[string]int)
+			return tupleCycle, nil
+		}
 		if isTupleCycle(edge.to.uniqueLabel, ancestorPath) {
 			edge.weights = make(map[string]int)
 			edge.weights["R#"+edge.to.uniqueLabel] = Infinite

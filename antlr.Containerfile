@@ -1,4 +1,4 @@
-FROM docker.io/library/eclipse-temurin:25@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3
+FROM docker.io/library/eclipse-temurin:25@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677
 
 ARG ANTLR_VERSION=4.13.1
 ENV CLASSPATH .:/antlr-$ANTLR_VERSION-complete.jar:$CLASSPATH
